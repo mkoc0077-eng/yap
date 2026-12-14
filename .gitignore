@@ -1,0 +1,14 @@
+# Generated Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local business data and credentials (defense in depth)
+sistem/config/business_integrations.json
+sistem/config/api_keys.json
+sistem/memory/memory.json
+sistem/memory/phone_book.json
+sistem/memory/calendar_store.json
+sistem/growth/*.sqlite3*
+sistem/growth/brand_profile.json
+sistem/research_reports/

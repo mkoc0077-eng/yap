@@ -1,0 +1,15 @@
+{
+  "shopify": {"api_version": "2026-07", "stores": []},
+  "pinterest": {"access_token": ""},
+  "instagram": {"api_version": "v26.0", "user_id": "", "access_token": ""},
+  "tiktok": {"client_key": "", "client_secret": "", "access_token": "", "open_id": ""},
+  "meta_ads": {"api_version": "v26.0", "ad_account_id": "", "access_token": "", "currency": "TRY", "minor_unit_multiplier": 100},
+  "tiktok_ads": {"access_token": "", "advertiser_id": ""},
+  "google_trends": {"alpha_access_token": ""},
+  "amazon_sp_api": {"refresh_token": "", "lwa_client_id": "", "lwa_client_secret": "", "aws_access_key_id": "", "aws_secret_access_key": "", "region": "eu-west-1", "seller_id": ""},
+  "aliexpress": {"app_key": "", "app_secret": "", "access_token": ""},
+  "heygen": {"api_key": "", "avatar_id": "", "voice_id": ""},
+  "runway": {"api_key": ""},
+  "minimax": {"api_key": ""},
+  "gmail": {"client_id": "", "client_secret": "", "refresh_token": "", "account_email": "", "accounts": [], "active_account_email": ""}
+}

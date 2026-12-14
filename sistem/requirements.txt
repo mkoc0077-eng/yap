@@ -1,0 +1,23 @@
+# JARVIS — Gerekli paketler (macOS + Windows, tek dosya)
+google-genai>=2.31.0
+google-auth-oauthlib>=1.2.2
+ddgs>=9.16.0,<10
+opencv-python
+SpeechRecognition
+pyaudio
+psutil
+Pillow
+requests
+# cryptography yalnızca telefon/web HTTPS modu için gereklidir ve
+# sistem/jarvis_web/requirements.txt içinde ayrıca kurulur. Masaüstü
+# kurulumu 32-bit Python'da gereksiz yere Rust derlemesine takılmamalı.
+
+# ── Windows'a ozel ───────────────────────────────────────────────────────────
+# pywin32   : Outlook COM (takvim/animsatici), win32gui (aktif pencere), font API
+# mss       : hizli ekran yakalama
+# pyttsx3   : SAPI5 metin okuma
+# pywinauto : WhatsApp Desktop otomasyonu
+pywin32; sys_platform == "win32"
+mss; sys_platform == "win32"
+pyttsx3; sys_platform == "win32"
+pywinauto; sys_platform == "win32"
