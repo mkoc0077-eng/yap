@@ -12,3 +12,4 @@ sistem/memory/calendar_store.json
 sistem/growth/*.sqlite3*
 sistem/growth/brand_profile.json
 sistem/research_reports/
+sistem/creator_runs/
