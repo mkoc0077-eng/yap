@@ -184,6 +184,8 @@ from memory.config_manager import (
     get_plugins_system_enabled,
 )
 from core import gemini as _gemini
+from core.emir_profile import load_emir_profile_instructions
+from core.gemini_status import classify_gemini_status, user_facing_gemini_status
 from core.plugin_runtime import safe_discover_plugins, DisabledPluginRegistry
 from memory.config_manager import get_plugins_subsystem_enabled
 from core import undo as undo_stack
@@ -1682,6 +1684,9 @@ class JarvisLive:
             )
             + "\n"
         )
+        # Project-specific Turkish operator profile stays separate from the
+        # upstream prompt and is always visible to the live session.
+        identity_ctx += "\n" + load_emir_profile_instructions() + "\n\n"
         task_engine_ctx = (
             "[BACKGROUND TASK ROUTING]\n"
             "When the user explicitly asks you to do work in the background, continue independently, "
@@ -4842,9 +4847,9 @@ class JarvisLive:
                     continue
 
                 # Invalid API key — stop hammering the API, prompt re-configuration
-                if "API key not valid" in err_str or "1007" in err_str:
+                if classify_gemini_status(err_str) == "credentials":
                     self.ui.write_log(
-                        "ERR: API key invalid — please re-enter your key."
+                        "SYS: " + user_facing_gemini_status(err_str)
                     )
                     self.ui.set_state("SLEEPING")
                     self.ui.prompt_reconfig()
