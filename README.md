@@ -363,6 +363,15 @@ Python **3.14** is the development and Windows release version. Python **3.12–
 
 ### Windows — PowerShell
 
+En kolay yöntem: ZIP dosyasını tam olarak çıkarın ve ana klasördeki
+`BASLAT.bat` dosyasına çift tıklayın. Bu başlatıcı `.venv` oluşturur, gerekli
+paketleri kurar, isteğe bağlı tarayıcı motorlarını dener ve ardından JARVIS’i
+başlatır. JARVIS çalışırken açılan terminal penceresini kapatmayın. Dosya adı
+`BASLAT.bat.txt` olmamalıdır.
+
+Python bulunamazsa Python 3.12, 3.13 veya 3.14 kurup Windows Python Launcher’ı
+etkinleştirin ve `BASLAT.bat` dosyasını yeniden çalıştırın.
+
 ```powershell
 git clone https://github.com/RustamovAkrom/JARVIS.git
 cd JARVIS
