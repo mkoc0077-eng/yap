@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from actions import agent_workshop as workshop
+from actions import dev_agent
 
 
 def test_agent_workshop_requires_a_mission():
@@ -35,3 +38,15 @@ def test_agent_workshop_delegates_real_build_with_bounded_timeout(monkeypatch):
 def test_agent_workshop_exposes_required_mission_schema():
     assert workshop.TOOL["name"] == "agent_workshop"
     assert workshop.TOOL["parameters"]["required"] == ["mission"]
+
+
+def test_quality_checks_pass_for_compilable_python(tmp_path: Path):
+    (tmp_path / "main.py").write_text("print('ok')\n", encoding="utf-8")
+    report = dev_agent._quality_checks("python", tmp_path)
+    assert "QUALITY_OK [compileall]" in report
+
+
+def test_quality_checks_detect_syntax_failure(tmp_path: Path):
+    (tmp_path / "main.py").write_text("def broken(:\n", encoding="utf-8")
+    report = dev_agent._quality_checks("python", tmp_path)
+    assert "QUALITY_FAILURE [compileall]" in report

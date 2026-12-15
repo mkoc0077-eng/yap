@@ -102,6 +102,10 @@ def _has_error(output: str, run_command: str) -> bool:
     if not output.strip():
         return False
 
+    exit_match = re.search(r"\bEXIT_CODE:\s*(-?\d+)", output)
+    if exit_match and int(exit_match.group(1)) != 0:
+        return True
+
     error_type = _classify_error(output)
     return error_type != "none"
 
@@ -445,7 +449,8 @@ def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
         if stderr:
             combined_parts.append(f"STDERR:\n{stderr}")
 
-        return "\n\n".join(combined_parts) if combined_parts else "Ran with no output."
+        combined_parts.append(f"EXIT_CODE: {result.returncode}")
+        return "\n\n".join(combined_parts) if combined_parts else "Ran with no output.\nEXIT_CODE: 0"
 
     except subprocess.TimeoutExpired:
         return f"Timed out after {timeout}s — long-running app (server/GUI) is likely working."
@@ -453,6 +458,48 @@ def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
         return f"Command not found: {e}"
     except Exception as e:
         return f"Run error: {e}"
+
+
+def _quality_checks(language: str, project_dir: Path, timeout: int = 30) -> str:
+    """Run cheap, deterministic quality gates after the requested entry point.
+
+    A generated project is not considered complete merely because its entry
+    point returned. Python files must compile, and an included tests directory
+    must pass. The caller feeds failures back into the existing repair loop.
+    """
+    if language.lower() not in {"python", "py"}:
+        return "QUALITY_CHECK: skipped (language-specific checks unavailable)."
+
+    checks = [("compileall", [sys.executable, "-m", "compileall", "-q", "."])]
+    if (project_dir / "tests").is_dir():
+        checks.append(("pytest", [sys.executable, "-m", "pytest", "-q"]))
+
+    reports = []
+    for name, command in checks:
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                cwd=str(project_dir),
+            )
+            output = "\n".join(x for x in (result.stdout.strip(), result.stderr.strip()) if x)
+            if result.returncode:
+                reports.append(
+                    f"QUALITY_FAILURE [{name}] EXIT_CODE: {result.returncode}\n{output[-6000:]}"
+                )
+                break
+            reports.append(f"QUALITY_OK [{name}]")
+        except subprocess.TimeoutExpired:
+            reports.append(f"QUALITY_FAILURE [{name}] timed out after {timeout}s")
+            break
+        except Exception as exc:
+            reports.append(f"QUALITY_FAILURE [{name}] {type(exc).__name__}: {exc}")
+            break
+    return "\n".join(reports)
 
 
 def _try_auto_install(error_output: str, project_dir: Path) -> bool:
@@ -686,6 +733,9 @@ def _build_project(
     for attempt in range(1, MAX_FIX_ATTEMPTS + 1):
         log(f"Running project (attempt {attempt}/{MAX_FIX_ATTEMPTS})...")
         last_output = _run_project(run_command, project_dir, timeout)
+        if not _has_error(last_output, run_command):
+            quality = _quality_checks(language, project_dir, timeout)
+            last_output = f"{last_output}\n\n{quality}"
         log(f"Output preview: {last_output[:150]}")
 
         if not _has_error(last_output, run_command):
