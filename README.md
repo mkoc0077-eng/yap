@@ -388,8 +388,22 @@ paketleri kurar, isteğe bağlı tarayıcı motorlarını dener ve ardından JAR
 başlatır. JARVIS çalışırken açılan terminal penceresini kapatmayın. Dosya adı
 `BASLAT.bat.txt` olmamalıdır.
 
+Uygulamanın bilgisayarda kalıcı kurulmasını ve masaüstünde uygulama kısayolu
+oluşmasını istiyorsanız önce `KURULUM.bat` dosyasına çift tıklayın. Dosyalar
+`%LOCALAPPDATA%\JARVIS-App` klasörüne kopyalanır, `JARVIS.lnk` masaüstüne eklenir
+ve ayarlar, Gemini anahtarı, hafıza, konuşmalar ve günlükler Windows’un kalıcı
+`%LOCALAPPDATA%\JARVIS` profilinde tutulur. ZIP klasörünü daha sonra silseniz
+bile kurulu uygulama ve veriler kalır.
+
 Python bulunamazsa Python 3.12, 3.13 veya 3.14 kurup Windows Python Launcher’ı
 etkinleştirin ve `BASLAT.bat` dosyasını yeniden çalıştırın.
+
+JARVIS’te indirme de vardır: `Bu YouTube videosunu indir` komutu
+`media_downloader` eklentisiyle videoyu Windows’un Videos klasörüne kaydeder;
+`Bu videonun sesini indir` MP3 olarak Music klasörünü kullanır. YouTube, TikTok,
+Instagram Reels, X/Twitter, Facebook ve Reddit gibi kaynakların çalışması
+`yt-dlp`, FFmpeg, bağlantı ve ilgili sitenin izinlerine bağlıdır. İndirme
+tamamlanmadan başarılı kabul edilmez.
 
 ```powershell
 git clone https://github.com/RustamovAkrom/JARVIS.git
