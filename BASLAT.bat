@@ -10,6 +10,7 @@ set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
     echo.
     echo JARVIS baslatilamadi. Hata kodu: %EXIT_CODE%
+    echo Ayrintili kayit: %%LOCALAPPDATA%%\JARVIS\logs\launcher.log
     echo Bu pencereyi kapatmadan yukaridaki mesaji kontrol edin.
     pause
 )

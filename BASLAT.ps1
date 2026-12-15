@@ -3,9 +3,15 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 $Venv = Join-Path $Root ".venv"
 $VenvPython = Join-Path $Venv "Scripts\python.exe"
+$DataRoot = if ($env:JARVIS_DATA_DIR) { $env:JARVIS_DATA_DIR } else { Join-Path $env:LOCALAPPDATA "JARVIS" }
+$LogDir = Join-Path $DataRoot "logs"
+$LogFile = Join-Path $LogDir "launcher.log"
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 function Write-Step([string]$Message) {
-    Write-Host "`n[JARVIS] $Message" -ForegroundColor Cyan
+    $line = "[{0}] [JARVIS] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Message
+    Write-Host "`n$line" -ForegroundColor Cyan
+    Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8
 }
 
 function Find-Python {
@@ -26,36 +32,46 @@ function Find-Python {
     throw "Python 3.12, 3.13 veya 3.14 bulunamadi. Python'u python.org adresinden kurup tekrar deneyin."
 }
 
-Write-Host "J.A.R.V.I.S baslatiliyor..." -ForegroundColor Green
+try {
+    Write-Step "Baslatma istegi alindi. Log: $LogFile"
+    if (-not (Test-Path $VenvPython)) {
+        Write-Step "Ilk kurulum: Python sanal ortami olusturuluyor."
+        $Python = Find-Python
+        & $Python.Command @($Python.Args) -m venv $Venv
+        if ($LASTEXITCODE -ne 0) { throw "Sanal Python ortami olusturulamadi." }
+    }
+    if (-not (Test-Path $VenvPython)) { throw ".venv icinde Python bulunamadi: $VenvPython" }
 
-if (-not (Test-Path $VenvPython)) {
-    Write-Step "Ilk kurulum: Python sanal ortami olusturuluyor."
-    $Python = Find-Python
-    & $Python.Command @($Python.Args) -m venv $Venv
-    if ($LASTEXITCODE -ne 0) { throw "Sanal Python ortami olusturulamadi." }
-}
+    Write-Step "Python paketleri kontrol ediliyor."
+    & $VenvPython -m pip install --upgrade pip *>> $LogFile
+    if ($LASTEXITCODE -ne 0) { throw "pip guncellenemedi. Ayrintilar launcher.log dosyasinda." }
+    & $VenvPython -m pip install -r (Join-Path $Root "requirements.txt") *>> $LogFile
+    if ($LASTEXITCODE -ne 0) { throw "Python paketleri kurulamadi. Ayrintilar launcher.log dosyasinda." }
 
-if (-not (Test-Path $VenvPython)) {
-    throw ".venv icinde Python bulunamadi: $VenvPython"
-}
+    Write-Step "Istege bagli tarayici motorlari kontrol ediliyor."
+    & $VenvPython -m playwright install chromium firefox *>> $LogFile
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Playwright kurulamadi; JARVIS yine de acilacak." }
 
-Write-Step "Paketler kontrol ediliyor/guncelleniyor. Ilk kurulum uzun surebilir."
-& $VenvPython -m pip install --upgrade pip
-if ($LASTEXITCODE -ne 0) { throw "pip guncellenemedi." }
-& $VenvPython -m pip install -r (Join-Path $Root "requirements.txt")
-if ($LASTEXITCODE -ne 0) { throw "Python paketleri kurulamadı. Internet baglantisini ve Python surumunu kontrol edin." }
+    $stopFile = Join-Path $Root "STOP_JARVIS.txt"
+    $env:PYTHONUNBUFFERED = "1"
+    Write-Step "JARVIS watchdog ile aciliyor. Windows acik kaldigi surece yeniden baslatilir."
+    while (-not (Test-Path $stopFile)) {
+        & $VenvPython (Join-Path $Root "main.py") 2>&1 | Tee-Object -FilePath $LogFile -Append
+        $AppCode = $LASTEXITCODE
+        if (Test-Path $stopFile) { break }
+        Write-Step "JARVIS kapandi (cikis kodu: $AppCode). 5 saniye icinde yeniden baslatilacak."
+        Start-Sleep -Seconds 5
+    }
 
-# Browser automation is optional. A failure here must not prevent the desktop app.
-Write-Step "Istege bagli tarayici motorlari kontrol ediliyor."
-& $VenvPython -m playwright install chromium firefox
-if ($LASTEXITCODE -ne 0) {
-    Write-Warning "Playwright tarayicilari kurulamadi; JARVIS yine de acilacak."
-}
-
-Write-Step "JARVIS aciliyor. Bu pencereyi kapatmayin."
-& $VenvPython (Join-Path $Root "main.py")
-$AppCode = $LASTEXITCODE
-
-if ($AppCode -ne 0) {
-    throw "JARVIS kapandi veya hata verdi. Kod: $AppCode"
+    if (Test-Path $stopFile) {
+        Remove-Item -LiteralPath $stopFile -Force -ErrorAction SilentlyContinue
+        Write-Step "Durdurma dosyasi bulundu; watchdog normal olarak durduruldu."
+    }
+} catch {
+    $detail = "[{0}] [JARVIS-ERROR] {1}`n{2}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $_.Exception.Message, $_.ScriptStackTrace
+    Add-Content -LiteralPath $LogFile -Value $detail -Encoding UTF8
+    Write-Host "`nJARVIS baslatilamadi veya beklenmedik sekilde kapandi." -ForegroundColor Red
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    Write-Host "Ayrintili log: $LogFile" -ForegroundColor Yellow
+    exit 1
 }
