@@ -179,10 +179,28 @@
       pointer-events:none; white-space:nowrap;
     }
     #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    #approval-card { display:none; position:fixed; z-index:20; left:12px; right:12px; bottom:82px;
+      padding:15px; border:1px solid rgba(245,158,11,.5); border-radius:14px;
+      background:#17130a; box-shadow:0 12px 34px rgba(0,0,0,.45); }
+    #approval-card.show { display:block; animation:pop .18s ease; }
+    #approval-title { color:#fbbf24; font-weight:700; font-size:14px; margin-bottom:7px; }
+    #approval-detail { color:#d7d0bd; font-size:12px; line-height:1.45; white-space:pre-wrap; max-height:120px; overflow:auto; }
+    .approval-actions { display:flex; gap:8px; margin-top:12px; }
+    .approval-actions button { flex:1; padding:10px; border-radius:9px; border:1px solid var(--border); font-weight:700; cursor:pointer; }
+    #approval-yes { background:#22c55e; color:#061108; }
+    #approval-no { background:rgba(248,113,113,.12); color:#fca5a5; }
   </style>
 </head>
 <body>
   <div id="toast"></div>
+  <section id="approval-card" aria-live="assertive">
+    <div id="approval-title">Onay gerekiyor</div>
+    <div id="approval-detail"></div>
+    <div class="approval-actions">
+      <button id="approval-no" type="button">İptal</button>
+      <button id="approval-yes" type="button">Onayla</button>
+    </div>
+  </section>
   <header>
     <div class="logo"><em>J</em>ARVIS</div>
     <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
@@ -377,6 +395,52 @@
     _authFetch('/api/history?limit=50').then(r => r.ok ? r.json() : null)
       .then(data => (data?.items || []).forEach(m => append(m.speaker, m.text, m.ts || '')))
       .catch(() => {});
+
+    // Remote approvals are available only when the dashboard is configured
+    // for HTTPS. Polling avoids exposing a callable or a long-lived approval
+    // socket to the phone; the server still checks the one-time key on resolve.
+    let _approvalKey = null;
+    let _approvalBusy = false;
+    const approvalCard = document.getElementById('approval-card');
+    const approvalTitle = document.getElementById('approval-title');
+    const approvalDetail = document.getElementById('approval-detail');
+    function _showApproval(p) {
+      _approvalKey = p.key;
+      approvalTitle.textContent = 'Onay gerekiyor: ' + (p.title || 'JARVIS işlemi');
+      approvalDetail.textContent = (p.detail || '') + `\n\nSüre: ${p.remaining_seconds || 0} saniye`;
+      approvalCard.classList.add('show');
+      if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+      if ('Notification' in window && Notification.permission === 'granted')
+        new Notification('JARVIS onay bekliyor', { body: p.title || 'Bir işlem onayınızı bekliyor.' });
+    }
+    async function _resolveApproval(accepted) {
+      if (!_approvalKey || _approvalBusy) return;
+      _approvalBusy = true;
+      try {
+        const r = await _authFetch('/api/confirmation/resolve', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({key:_approvalKey, accepted})
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) { toast(data.error || 'Onay artık geçerli değil'); return; }
+        approvalCard.classList.remove('show'); _approvalKey = null;
+        toast(accepted ? 'İşlem onaylandı' : 'İşlem iptal edildi');
+      } finally { _approvalBusy = false; }
+    }
+    document.getElementById('approval-yes').onclick = () => _resolveApproval(true);
+    document.getElementById('approval-no').onclick = () => _resolveApproval(false);
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    async function _pollApproval() {
+      try {
+        const r = await _authFetch('/api/confirmation');
+        if (r.status === 426) return; // HTTPS is intentionally required.
+        if (!r.ok) return;
+        const p = (await r.json()).pending;
+        if (p && p.key !== _approvalKey) _showApproval(p);
+        if (!p) { approvalCard.classList.remove('show'); _approvalKey = null; }
+      } catch (_) {}
+    }
+    setInterval(_pollApproval, 1200); _pollApproval();
 
     // ── File helpers ──────────────────────────────────────────────────────────
     function _fileIcon(name) {

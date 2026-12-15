@@ -1239,6 +1239,51 @@ class DashboardServer:
                 items = []
             return JSONResponse({"items": items})
 
+        @app.get("/api/confirmation")
+        async def confirmation(req: Request):
+            """Read the single pending desktop approval from the paired phone."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            # Approval details can authorize a real computer action. Do not
+            # expose or accept them over an unencrypted LAN connection.
+            if not self._ssl_enabled():
+                return JSONResponse(
+                    {"pending": None, "error": "HTTPS is required for remote approval"},
+                    status_code=426,
+                )
+            try:
+                from core import confirm
+
+                return JSONResponse({"pending": confirm.pending_snapshot()})
+            except Exception as exc:
+                return JSONResponse({"pending": None, "error": str(exc)}, status_code=500)
+
+        @app.post("/api/confirmation/resolve")
+        async def resolve_confirmation(req: Request):
+            """Resolve the currently pending approval from the paired phone."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not self._ssl_enabled():
+                return JSONResponse(
+                    {"ok": False, "error": "HTTPS is required for remote approval"},
+                    status_code=426,
+                )
+            try:
+                body = await req.json()
+                key = str(body.get("key") or "").strip()
+                accepted = bool(body.get("accepted"))
+                if not key:
+                    return JSONResponse({"ok": False, "error": "approval key required"}, status_code=400)
+                from core import confirm
+
+                pending = confirm.pending_snapshot()
+                if not pending or pending.get("key") != key:
+                    return JSONResponse({"ok": False, "error": "approval expired or replaced"}, status_code=409)
+                confirm.resolve(accepted, key=key)
+                return JSONResponse({"ok": True, "accepted": accepted})
+            except Exception as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
         @app.post("/api/wake")
         async def wake_ep(req: Request):
             if not _auth(req):

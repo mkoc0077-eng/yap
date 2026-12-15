@@ -423,6 +423,17 @@ Watchdog kayıtları `%LOCALAPPDATA%\JARVIS\logs\watchdog.log` ve
 `launcher.log` dosyalarına yazılır. Bir sorun olursa bu iki dosyanın son
 satırları kapanma nedenini gösterir.
 
+### Telefondan güvenli uzaktan onay
+
+JARVIS sınırlı bir işlemde durduğunda eşleştirilmiş telefon panelinde onay kartı
+görünür. Onay verilirse işlem PC’de devam eder; iptal edilirse işlem yapılmaz.
+Onay ayrıntıları yalnızca HTTPS dashboard bağlantısında sunulur. Bunun için
+`%LOCALAPPDATA%\JARVIS\config\api_keys.json` içinde
+`"dashboard_https": true` ayarını kullanın ve yeni QR/eşleştirme koduyla telefonu
+yeniden bağlayın. HTTPS etkin değilse telefon sadece durum ve sohbet paneli
+olarak çalışır; kritik onay uzaktan verilemez. Onay anahtarı tek kullanımlıktır
+ve 90 saniye içinde geçerliliğini kaybeder.
+
 Uygulamanın bilgisayarda kalıcı kurulmasını ve masaüstünde uygulama kısayolu
 oluşmasını istiyorsanız önce `KURULUM.bat` dosyasına çift tıklayın. Dosyalar
 `%LOCALAPPDATA%\JARVIS-App` klasörüne kopyalanır, `JARVIS.lnk` masaüstüne eklenir

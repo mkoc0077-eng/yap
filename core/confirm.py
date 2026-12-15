@@ -213,3 +213,24 @@ def pending_since() -> Optional[float]:
         if _pending is None or time.monotonic() - _pending.at > TIMEOUT_SECONDS:
             return None
         return _pending.at
+
+
+def pending_snapshot() -> dict | None:
+    """Return the current approval request for an authenticated remote UI.
+
+    The callable is intentionally never exposed. The remote dashboard receives
+    only a one-time opaque key, title and detail, and must still pass through
+    ``resolve`` and the normal expiry check.
+    """
+    with _lock:
+        if _pending is None:
+            return None
+        age = time.monotonic() - _pending.at
+        if age > TIMEOUT_SECONDS:
+            return None
+        return {
+            "key": _pending.key,
+            "title": _pending.title,
+            "detail": _pending.detail,
+            "remaining_seconds": max(0, int(TIMEOUT_SECONDS - age)),
+        }
