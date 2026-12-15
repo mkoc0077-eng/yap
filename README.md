@@ -410,12 +410,18 @@ paketleri kurar, isteğe bağlı tarayıcı motorlarını dener ve ardından JAR
 başlatır. JARVIS çalışırken açılan terminal penceresini kapatmayın. Dosya adı
 `BASLAT.bat.txt` olmamalıdır.
 
-Başlatıcıdaki watchdog, JARVIS beklenmedik biçimde kapanırsa 5 saniye sonra
-yeniden açar. Bu nedenle terminal penceresini açık bırakın. Bilinçli olarak
+BASLAT içindeki watchdog, JARVIS beklenmedik biçimde kapanırsa 5 saniye sonra
+yeniden açar. Kalıcı kurulumda ayrıca dış watchdog çalışır: uygulama kapanırsa
+launcher, launcher kapanırsa Windows Scheduled Task tekrar başlatır. Bu nedenle
+normal kullanımda terminal penceresini açık bırakmanız gerekmez. Bilinçli olarak
 durdurmak için uygulama klasöründe `STOP_JARVIS.txt` adlı boş bir dosya
-oluşturun; watchdog bunu görüp normal şekilde durur. Windows veya bilgisayar
-kapalıyken hiçbir masaüstü programı çalışamaz; `KURULUM.bat` Windows açılışında
-otomatik başlatma görevini de kurar.
+oluşturun; iki watchdog da bunu görüp normal şekilde durur. Windows veya
+bilgisayar kapalıyken hiçbir masaüstü programı çalışamaz; `KURULUM.bat` Windows
+açılışında bağımsız otomatik başlatma görevini de kurar.
+
+Watchdog kayıtları `%LOCALAPPDATA%\JARVIS\logs\watchdog.log` ve
+`launcher.log` dosyalarına yazılır. Bir sorun olursa bu iki dosyanın son
+satırları kapanma nedenini gösterir.
 
 Uygulamanın bilgisayarda kalıcı kurulmasını ve masaüstünde uygulama kısayolu
 oluşmasını istiyorsanız önce `KURULUM.bat` dosyasına çift tıklayın. Dosyalar

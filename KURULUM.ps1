@@ -33,16 +33,18 @@ $link.Save()
 Write-Host "Dosyalar kuruldu: $InstallRoot" -ForegroundColor Green
 Write-Host "Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor Green
 
-# Start JARVIS for the current Windows user at every logon. The launcher itself
-# contains the watchdog, so a process crash is restarted while Windows is on.
+# Start the outer watchdog for the current Windows user at every logon. The
+# watchdog supervises the launcher, and the launcher supervises the app.
 $taskName = "JARVIS - Emir - Auto Start"
 $ps = (Get-Command powershell.exe).Source
-$action = New-ScheduledTaskAction -Execute $ps -Argument "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$(Join-Path $InstallRoot 'BASLAT.ps1')`""
+$watchdog = Join-Path $InstallRoot "WATCHDOG.ps1"
+if (-not (Test-Path $watchdog)) { throw "Kurulumdan sonra WATCHDOG.ps1 bulunamadi." }
+$action = New-ScheduledTaskAction -Execute $ps -Argument "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$watchdog`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-Write-Host "Otomatik baslatma gorevi kaydedildi: $taskName" -ForegroundColor Green
-Write-Host "JARVIS Windows acildiginda otomatik baslayacak ve kapanirsa yeniden acilacak." -ForegroundColor Green
+Write-Host "Otomatik baslatma ve iki katmanli watchdog kaydedildi: $taskName" -ForegroundColor Green
+Write-Host "JARVIS kapanirsa launcher, launcher kapanirsa Windows gorevi yeniden baslatacak." -ForegroundColor Green
 Write-Host "Ilk kurulum ve paketler simdi hazirlaniyor..." -ForegroundColor Cyan
