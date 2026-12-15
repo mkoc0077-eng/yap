@@ -392,8 +392,8 @@ Başlatıcıdaki watchdog, JARVIS beklenmedik biçimde kapanırsa 5 saniye sonra
 yeniden açar. Bu nedenle terminal penceresini açık bırakın. Bilinçli olarak
 durdurmak için uygulama klasöründe `STOP_JARVIS.txt` adlı boş bir dosya
 oluşturun; watchdog bunu görüp normal şekilde durur. Windows veya bilgisayar
-kapalıyken hiçbir masaüstü programı çalışamaz; açılışta otomatik başlatma ayrıca
-ayarlanabilir.
+kapalıyken hiçbir masaüstü programı çalışamaz; `KURULUM.bat` Windows açılışında
+otomatik başlatma görevini de kurar.
 
 Uygulamanın bilgisayarda kalıcı kurulmasını ve masaüstünde uygulama kısayolu
 oluşmasını istiyorsanız önce `KURULUM.bat` dosyasına çift tıklayın. Dosyalar
@@ -401,6 +401,15 @@ oluşmasını istiyorsanız önce `KURULUM.bat` dosyasına çift tıklayın. Dos
 ve ayarlar, Gemini anahtarı, hafıza, konuşmalar ve günlükler Windows’un kalıcı
 `%LOCALAPPDATA%\JARVIS` profilinde tutulur. ZIP klasörünü daha sonra silseniz
 bile kurulu uygulama ve veriler kalır.
+
+`KURULUM.bat` ayrıca mevcut Windows kullanıcısı için `JARVIS - Emir - Auto
+Start` görevini kaydeder. Bu görev Windows’a giriş yapıldığında JARVIS’i açar ve
+uygulama kapanırsa tekrar çalıştırır. Otomatik başlatmayı kaldırmak için
+PowerShell’de şu komutu çalıştırabilirsin:
+
+```powershell
+Unregister-ScheduledTask -TaskName "JARVIS - Emir - Auto Start" -Confirm:$false
+```
 
 Python bulunamazsa Python 3.12, 3.13 veya 3.14 kurup Windows Python Launcher’ı
 etkinleştirin ve `BASLAT.bat` dosyasını yeniden çalıştırın.

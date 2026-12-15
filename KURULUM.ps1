@@ -32,6 +32,17 @@ $link.Save()
 
 Write-Host "Dosyalar kuruldu: $InstallRoot" -ForegroundColor Green
 Write-Host "Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor Green
+
+# Start JARVIS for the current Windows user at every logon. The launcher itself
+# contains the watchdog, so a process crash is restarted while Windows is on.
+$taskName = "JARVIS - Emir - Auto Start"
+$ps = (Get-Command powershell.exe).Source
+$action = New-ScheduledTaskAction -Execute $ps -Argument "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$(Join-Path $InstallRoot 'BASLAT.ps1')`""
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName $taskName
+
+Write-Host "Otomatik baslatma gorevi kaydedildi: $taskName" -ForegroundColor Green
+Write-Host "JARVIS Windows acildiginda otomatik baslayacak ve kapanirsa yeniden acilacak." -ForegroundColor Green
 Write-Host "Ilk kurulum ve paketler simdi hazirlaniyor..." -ForegroundColor Cyan
-& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallRoot "BASLAT.ps1")
-if ($LASTEXITCODE -ne 0) { throw "JARVIS ilk kurulumu basarisiz oldu." }
