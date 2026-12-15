@@ -4730,6 +4730,13 @@ class JarvisLive:
                         pass
                     self._conn_backoff = 3
                     continue
+                if _policy_close == "transport":
+                    print("[JARVIS] Gemini Live keepalive bağlantısı koptu; yeniden bağlanılıyor.")
+                    self.ui.write_log(
+                        "NET: Gemini Live bağlantısı zaman aşımına uğradı — yeniden bağlanılıyor."
+                    )
+                    self._conn_backoff = 3
+                    continue
 
                 # A resumption handle the server will not accept — expired, or
                 # belonging to a session it has since dropped. Without this, the

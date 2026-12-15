@@ -10,13 +10,19 @@ def _exceptions(exc: BaseException):
 
 
 def policy_close_reason(exc: BaseException) -> str | None:
-    """Return the known reason for a Gemini Live 1008 close, if present."""
+    """Return the known reason for a Gemini Live close, if present.
+
+    Keepalive failures are transport failures, not application crashes. They
+    often arrive wrapped in an ExceptionGroup from asyncio.TaskGroup.
+    """
     for leaf in _exceptions(exc):
         text = str(leaf).lower()
         code = str(
             getattr(leaf, "code", None) or getattr(leaf, "status_code", None) or ""
         )
         if "1008" not in text and code != "1008":
+            if "keepalive" in text or "ping timeout" in text or "no close frame" in text:
+                return "transport"
             continue
         if "inactiv" in text:
             return "inactivity"
