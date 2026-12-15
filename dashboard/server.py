@@ -1029,10 +1029,19 @@ class DashboardServer:
                     "background_color": "#07090f",
                     "theme_color": "#07090f",
                     "orientation": "any",
-                    "icons": [],
+                    "icons": [
+                        {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                        {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                    ],
                 },
                 media_type="application/manifest+json",
             )
+
+        @app.get("/icons/{filename}")
+        async def app_icon(filename: str):
+            if filename not in {"icon-192.png", "icon-512.png"}:
+                return JSONResponse({"error": "Not found"}, status_code=404)
+            return FileResponse(str(STATIC_DIR / "icons" / filename), media_type="image/png")
 
         @app.get("/sw.js")
         async def service_worker():
@@ -1215,6 +1224,20 @@ class DashboardServer:
                 if self._wake_callback:
                     self._wake_callback()
             return JSONResponse({"ok": True})
+
+        @app.get("/api/history")
+        async def history(req: Request, limit: int = 50):
+            """Restore durable, redacted conversation lines after app restart."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                from memory.conversations import recent
+
+                items = recent(limit)
+            except Exception as exc:
+                print(f"[Dashboard] history restore failed: {type(exc).__name__}: {exc}")
+                items = []
+            return JSONResponse({"items": items})
 
         @app.post("/api/wake")
         async def wake_ep(req: Request):

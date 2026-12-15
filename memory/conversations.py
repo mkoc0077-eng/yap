@@ -261,6 +261,28 @@ def _format(day: date, row: dict) -> str:
     return f"{day} {row.get('time','')} — " + " / ".join(parts)
 
 
+def recent(limit: int = 50) -> list[dict]:
+    """Return recent durable exchanges for the PC/phone dashboard.
+
+    This is intentionally a small, already-redacted view. The dashboard uses
+    it only to restore the visible conversation after a browser or app restart;
+    full search remains behind the assistant's normal memory tools.
+    """
+    rows: list[dict] = []
+    try:
+        count = max(1, min(100, int(limit)))
+    except (TypeError, ValueError):
+        count = 50
+    for day in _days():
+        for row in _read(DIR / f"{day}.jsonl"):
+            stamp = f"{day.isoformat()}T{row.get('time', '00:00')}:00"
+            if row.get("user"):
+                rows.append({"type": "log", "speaker": "user", "text": row["user"], "ts": stamp + ":u"})
+            if row.get("assistant"):
+                rows.append({"type": "log", "speaker": "jarvis", "text": row["assistant"], "ts": stamp + ":a"})
+    return rows[-count:]
+
+
 def _cut(text: str) -> str:
     return text if len(text) <= _OUTPUT_MAX else text[: _OUTPUT_MAX - 1] + "…"
 
