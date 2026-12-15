@@ -25,7 +25,7 @@ from core.runtime_paths import PATHS
 _DEPS_OK = False
 try:
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
-    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, PlainTextResponse
     import uvicorn
 
     _DEPS_OK = True
@@ -1015,6 +1015,30 @@ class DashboardServer:
                 "__PORT__", str(PORT)
             )
             return HTMLResponse(html)
+
+        @app.get("/manifest.webmanifest")
+        async def manifest():
+            """Install metadata so a paired phone can add JARVIS to its home screen."""
+            return JSONResponse(
+                {
+                    "name": "JARVIS Emir Remote",
+                    "short_name": "JARVIS",
+                    "description": "JARVIS bilgisayar ve telefon uzaktan kontrol paneli",
+                    "start_url": "/",
+                    "display": "standalone",
+                    "background_color": "#07090f",
+                    "theme_color": "#07090f",
+                    "orientation": "any",
+                    "icons": [],
+                },
+                media_type="application/manifest+json",
+            )
+
+        @app.get("/sw.js")
+        async def service_worker():
+            """Serve the small offline shell cache used by the installable dashboard."""
+            sw = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
+            return PlainTextResponse(sw, media_type="application/javascript")
 
         @app.post("/login")
         async def login(req: Request):

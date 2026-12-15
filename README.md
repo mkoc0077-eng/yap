@@ -344,13 +344,35 @@ arama yapılabilir. Bu dosyalar Gemini’ye otomatik olarak topluca gönderilmez
 yalnızca JARVIS’in istediğin geçmişi araması durumunda ilgili kısa bölüm modele
 aktarılır.
 
-Telefon için ayrı bir APK bu depoda yoktur. Telefon erişimi, uygulamadaki
-**Telegram Remote** veya güvenilir yerel ağdaki **Remote Dashboard** üzerinden
-sağlanır. Telegram Remote’u bilgisayarda etkinleştirip botu ve yalnızca kendi
-Telegram hesabını eşleştirince telefondan Türkçe komut gönderebilirsin. PC
-kapalıyken de araştırma ve hatırlatıcıların devam etmesini istiyorsan ayrıca
-`jarvis-cloud` bileşenini kendi sürekli açık sunucuna kurman gerekir; yalnızca
-Windows programını kapatmak, PC üzerinde çalışan görevleri devam ettirmez.
+Telefon için ayrı bir APK bu depoda yoktur; bunun yerine Remote Dashboard artık
+telefon tarayıcısından **Ana ekrana ekle / Uygulamayı yükle** ile kurulabilen bir
+PWA’dır. JARVIS’te Remote Control QR kodunu aç, telefondan QR’ı okut, giriş
+yapıp tarayıcı menüsünden yükle. Telefon uygulama gibi açılır; konuşma, dosya
+gönderme, mikrofon, görev durumu ve PC komutları aynı eşleştirilmiş oturumdan
+çalışır. Dashboard’ı internete doğrudan açma; güvenilir ağ, VPN veya Telegram
+Remote kullan.
+
+Telegram Remote da telefondan Türkçe komut ve sonuç bildirimi için kullanılabilir.
+PC kapalıyken görevlerin devam etmesi için `jarvis-cloud` bileşenini sürekli açık
+bir sunucuya kurmak gerekir; yalnızca Windows programını kapatmak PC görevlerini
+devam ettirmez.
+
+### Kritik durumda telefon araması
+
+`phone_alert` aracı yalnızca `critical` veya `emergency` seviyesinde, sabit
+olarak yapılandırılmış Emir numarasını arar ve beş dakikalık rate-limit uygular.
+Gerçek GSM araması için yerel ortamda Twilio uyumlu sağlayıcı bilgileri gerekir:
+
+```text
+JARVIS_TWILIO_ACCOUNT_SID=...
+JARVIS_TWILIO_AUTH_TOKEN=...
+JARVIS_TWILIO_FROM=+...
+JARVIS_EMIR_PHONE=+...
+```
+
+Bu bilgiler yoksa JARVIS arama yapılmış gibi konuşmaz; Telegram ve PWA bildirimi
+kullanılmaya devam eder. Numara komut içinden alınmaz ve modelin istediği başka
+bir numara aranmaz.
 
 ## Platform compatibility
 
