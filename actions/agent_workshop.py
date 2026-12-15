@@ -44,19 +44,38 @@ def agent_workshop(parameters: dict, response=None, player=None, session_memory=
         f"Create an AI agent named {name or 'JARVIS sub-agent'}.\n"
         f"Mission: {mission}\n\n{_WORKSHOP_RULES}"
     )
-    return dev_agent(
-        {
+    build_args = {
             "description": description,
             "language": language,
             "project_name": name,
             "project_path": project_path,
             "timeout": timeout,
-        },
+    }
+    result = dev_agent(
+        build_args,
         response=response,
         player=player,
         session_memory=session_memory,
         speak=speak,
     )
+    # An explicit folder may belong to an existing project. Never overwrite it
+    # and never make Emir repair this predictable setup issue by hand: reserve a
+    # fresh Desktop sibling and retry the build once.
+    if project_path and "not empty" in str(result).lower():
+        fallback_name = f"{name or 'jarvis_agent'}-jarvis"
+        build_args.update({"project_name": fallback_name, "project_path": ""})
+        retry = dev_agent(
+            build_args,
+            response=response,
+            player=player,
+            session_memory=session_memory,
+            speak=speak,
+        )
+        return (
+            "Verilen klasör doluydu; mevcut dosyalara dokunmadan yeni güvenli "
+            "klasörde yeniden denendi.\n\n" + str(retry)
+        )
+    return result
 
 
 TOOL = {

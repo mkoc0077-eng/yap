@@ -35,6 +35,29 @@ def test_agent_workshop_delegates_real_build_with_bounded_timeout(monkeypatch):
     assert "bounded repair" in seen["description"]
 
 
+def test_agent_workshop_retries_in_fresh_folder_when_destination_is_full(monkeypatch):
+    calls = []
+
+    def fake_dev_agent(parameters, **kwargs):
+        calls.append(dict(parameters))
+        if len(calls) == 1:
+            return "Project folder is not empty: /tmp/company-assistant"
+        return "fresh project verified"
+
+    monkeypatch.setattr(workshop, "dev_agent", fake_dev_agent)
+    result = workshop.agent_workshop(
+        {
+            "mission": "Gmail şirket asistanı",
+            "agent_name": "company_assistant",
+            "project_path": "/tmp/company-assistant",
+        }
+    )
+
+    assert "yeni güvenli klasörde yeniden denendi" in result
+    assert calls[1]["project_path"] == ""
+    assert calls[1]["project_name"] == "company_assistant-jarvis"
+
+
 def test_agent_workshop_exposes_required_mission_schema():
     assert workshop.TOOL["name"] == "agent_workshop"
     assert workshop.TOOL["parameters"]["required"] == ["mission"]
