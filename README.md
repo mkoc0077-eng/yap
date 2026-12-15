@@ -333,6 +333,25 @@ The Remote Dashboard is intended for trusted paired devices. It uses a pairing f
 
 Telegram Remote uses outbound HTTPS polling and an explicit allowlist of authorized chat IDs. Protect the bot token and keep the allowlist narrow.
 
+### PC ve telefon arasında konuşma geçmişi
+
+JARVIS’in konuşma arşivi artık yeni kurulumlarda varsayılan olarak açıktır ve
+3650 güne kadar yerel diskte tutulur. Her tamamlanan kullanıcı/JARVIS dönüşü
+`memory/conversations/` altında günlük dosyaya yazılır ve Windows uygulaması
+kapatılmadan önce dosya sistemiyle senkronize edilir. Böylece JARVIS kapatılıp
+yeniden açıldığında geçmiş konuşmalar silinmez; Conversation Memory ayarından
+arama yapılabilir. Bu dosyalar Gemini’ye otomatik olarak topluca gönderilmez;
+yalnızca JARVIS’in istediğin geçmişi araması durumunda ilgili kısa bölüm modele
+aktarılır.
+
+Telefon için ayrı bir APK bu depoda yoktur. Telefon erişimi, uygulamadaki
+**Telegram Remote** veya güvenilir yerel ağdaki **Remote Dashboard** üzerinden
+sağlanır. Telegram Remote’u bilgisayarda etkinleştirip botu ve yalnızca kendi
+Telegram hesabını eşleştirince telefondan Türkçe komut gönderebilirsin. PC
+kapalıyken de araştırma ve hatırlatıcıların devam etmesini istiyorsan ayrıca
+`jarvis-cloud` bileşenini kendi sürekli açık sunucuna kurman gerekir; yalnızca
+Windows programını kapatmak, PC üzerinde çalışan görevleri devam ettirmez.
+
 ## Platform compatibility
 
 JARVIS targets Windows, macOS and Linux. Feature availability depends on the operating system, desktop session, hardware and installed system utilities.

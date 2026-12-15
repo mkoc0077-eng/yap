@@ -298,7 +298,10 @@ def save_ui_language(language: str) -> None:
 
 # ── Local conversation recall ───────────────────────────────────────────────
 
-CONVERSATION_MEMORY_DEFAULTS = {"enabled": False, "days": 90}
+# Emir explicitly wants conversations to survive application restarts. Users
+# can still disable this in Settings > Conversation Memory. Existing explicit
+# false values remain respected; only an unset setting uses this default.
+CONVERSATION_MEMORY_DEFAULTS = {"enabled": True, "days": 3650}
 
 
 def get_conversation_memory() -> dict:
@@ -308,7 +311,10 @@ def get_conversation_memory() -> dict:
         days = int(raw.get("days", CONVERSATION_MEMORY_DEFAULTS["days"]))
     except (TypeError, ValueError):
         days = CONVERSATION_MEMORY_DEFAULTS["days"]
-    return {"enabled": bool(raw.get("enabled", False)), "days": max(1, min(3650, days))}
+    return {
+        "enabled": bool(raw.get("enabled", CONVERSATION_MEMORY_DEFAULTS["enabled"])),
+        "days": max(1, min(3650, days)),
+    }
 
 
 def save_conversation_memory(*, enabled=None, days=None) -> dict:

@@ -14,7 +14,7 @@ _queue: queue.Queue[tuple[str, dict]] = queue.Queue(maxsize=2000)
 _dropped_writes = 0
 _writer: threading.Thread | None = None
 _lock = threading.RLock()
-_cache = {"at": 0.0, "value": {"enabled": False, "days": 90}}
+_cache = {"at": 0.0, "value": {"enabled": True, "days": 3650}}
 
 
 def settings() -> dict:
@@ -35,7 +35,7 @@ def refresh_settings() -> None:
 
 
 def enabled() -> bool:
-    return bool(settings().get("enabled", False))
+    return bool(settings().get("enabled", True))
 
 
 def _writer_loop() -> None:
@@ -45,6 +45,13 @@ def _writer_loop() -> None:
             DIR.mkdir(parents=True, exist_ok=True)
             with _lock, (DIR / filename).open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+                # A conversation must survive closing the HUD immediately after
+                # a reply. Flush Python and the OS file buffers before marking
+                # this queue item complete.
+                stream.flush()
+                import os
+
+                os.fsync(stream.fileno())
         except Exception:
             print(
                 "[ConversationRecall] write failed; check the conversation storage folder."
@@ -87,6 +94,9 @@ def record(user: str = "", assistant: str = "", when: datetime | None = None) ->
     if assistant:
         row["assistant"] = redact_sensitive_text(assistant)[:_LINE_MAX]
     _put(f"{when:%Y-%m-%d}.jsonl", row)
+    # Do not leave the most recent exchange only in a daemon queue: the process
+    # may be closed by the user or Windows may terminate it during shutdown.
+    flush(timeout=2.0)
 
 
 def _read(path: Path) -> list[dict]:
