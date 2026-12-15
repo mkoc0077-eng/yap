@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 $Source = Split-Path -Parent $MyInvocation.MyCommand.Path
 $InstallRoot = Join-Path $env:LOCALAPPDATA "JARVIS-App"
+$ProfileRoot = Join-Path $env:LOCALAPPDATA "JARVIS"
 $Desktop = [Environment]::GetFolderPath("Desktop")
 $ShortcutPath = Join-Path $Desktop "JARVIS.lnk"
 
@@ -13,6 +14,21 @@ Get-ChildItem -LiteralPath $Source -Force | Where-Object {
     -not ($excluded -contains $name) -and -not ($name -like "*.pyc")
 } | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $InstallRoot -Recurse -Force
+}
+
+# Migrate data from a DEBUG=true source checkout only when the installed
+# profile does not already contain that data. Never overwrite newer profile
+# files: this makes reinstall/update safe while preventing an empty install
+# from appearing to erase the old conversations and memory.
+$profileItems = @("config", "memory", "databases", "tasks", "plugins", "logs")
+foreach ($name in $profileItems) {
+    $oldPath = Join-Path $Source $name
+    $newPath = Join-Path $ProfileRoot $name
+    if ((Test-Path $oldPath) -and -not (Test-Path $newPath)) {
+        New-Item -ItemType Directory -Force -Path $ProfileRoot | Out-Null
+        Copy-Item -LiteralPath $oldPath -Destination $newPath -Recurse -Force
+        Write-Host "Eski profil tasindi: $name" -ForegroundColor Yellow
+    }
 }
 
 # Source mode with DEBUG=false keeps memory, credentials, conversations and logs

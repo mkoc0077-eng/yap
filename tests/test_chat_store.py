@@ -8,6 +8,29 @@ from gui.app.chat_store import ChatStore
 
 
 class ChatStoreResumeHandleTests(unittest.TestCase):
+    def test_restart_restores_active_chat_and_context(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "chats.json"
+            first = ChatStore(path)
+            original = first.get_active_chat()
+            original["title"] = "Saved tab"
+            original["turns"] = [
+                {"id": "turn-1", "request": "remember this", "result": "saved"}
+            ]
+            original["context"] = [
+                {"role": "user", "text": "remember this"},
+                {"role": "model", "text": "saved"},
+            ]
+            first.save_chat(original, activate=True)
+
+            second = ChatStore(path)
+            restored = second.get_active_chat()
+
+            self.assertEqual(restored["id"], original["id"])
+            self.assertEqual(restored["title"], "Saved tab")
+            self.assertEqual(restored["turns"][0]["request"], "remember this")
+            self.assertEqual(second.get_context(), original["context"])
+
     def test_save_chat_preserves_newer_resume_handle_from_store(self):
         with tempfile.TemporaryDirectory() as directory:
             store = ChatStore(Path(directory) / "chats.json")
