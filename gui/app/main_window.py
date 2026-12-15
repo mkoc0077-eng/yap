@@ -8455,9 +8455,13 @@ class MainWindow(QMainWindow):
             legacy_chat_path=_UI_CHAT_FILE,
             legacy_history_path=_UI_HISTORY_FILE,
         )
+        # Restore the last selected chat instead of creating a blank tab on
+        # every launch. Existing tabs and their independent contexts remain
+        # available in the user profile; only legacy one-file histories need a
+        # fresh migrated tab.
         self._active_chat = (
             self._chat_store.start_new_chat()
-            if had_chat_store or had_legacy_chats
+            if had_legacy_chats and not had_chat_store
             else self._chat_store.get_active_chat()
         )
         self._active_chat_id = str(self._active_chat.get("id") or "")

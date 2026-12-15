@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml?query=branch%3Amain"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests — main"></a>
-  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml?query=branch%3Aglm-ui-ux-modernization"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml/badge.svg?branch=glm-ui-ux-modernization" alt="Tests — glm-ui-ux-modernization"></a>
+  <a href="https://github.com/mkoc0077-eng/yap/actions/workflows/tests.yml?query=branch%3Amain"><img src="https://github.com/mkoc0077-eng/yap/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests — main"></a>
+  <a href="https://github.com/mkoc0077-eng/yap/actions/workflows/tests.yml?query=branch%3Aglm-ui-ux-modernization"><img src="https://github.com/mkoc0077-eng/yap/actions/workflows/tests.yml/badge.svg?branch=glm-ui-ux-modernization" alt="Tests — glm-ui-ux-modernization"></a>
   <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
   <img src="https://img.shields.io/badge/UI-PyQt6-41CD52?logo=qt&logoColor=white" alt="PyQt6">
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-555" alt="Windows, macOS and Linux">
-  <a href="https://github.com/RustamovAkrom/JARVIS/releases/latest"><img src="https://img.shields.io/github/v/release/RustamovAkrom/JARVIS?display_name=tag&sort=semver" alt="Latest release"></a>
+  <a href="https://github.com/mkoc0077-eng/yap/releases/latest"><img src="https://img.shields.io/github/v/release/mkoc0077-eng/yap?display_name=tag&sort=semver" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 
@@ -444,8 +444,8 @@ Instagram Reels, X/Twitter, Facebook ve Reddit gibi kaynakların çalışması
 tamamlanmadan başarılı kabul edilmez.
 
 ```powershell
-git clone https://github.com/RustamovAkrom/JARVIS.git
-cd JARVIS
+git clone https://github.com/mkoc0077-eng/yap.git
+cd yap
 
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
@@ -458,8 +458,8 @@ jarvis
 ### macOS and Linux — Bash
 
 ```bash
-git clone https://github.com/RustamovAkrom/JARVIS.git
-cd JARVIS
+git clone https://github.com/mkoc0077-eng/yap.git
+cd yap
 
 python3.14 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
@@ -587,7 +587,13 @@ The stable release workflow is defined in `.github/workflows/release.yml`.
 - A SHA-256 manifest is published with the release.
 - GitHub Releases hosts the published stable packages.
 
-Download builds from [GitHub Releases](https://github.com/RustamovAkrom/JARVIS/releases/latest). Source installations can check release information but cannot replace their source files through the packaged updater.
+Download the latest Windows installer from [JARVIS PC Downloads](https://github.com/mkoc0077-eng/yap/releases/latest). The release contains the Setup executable, full package and SHA-256 checksums. If no release exists yet, merge the release workflow into `main` or use the source installation below.
+
+The installed Windows application keeps replaceable program files under
+`%LOCALAPPDATA%\JARVIS-App`, while settings, API keys, long-term memory,
+conversation history and per-tab chat records stay under
+`%LOCALAPPDATA%\JARVIS`. Updating or reinstalling the application therefore
+does not create a blank assistant or erase the saved tabs.
 
 The test workflow runs on Windows, Ubuntu and macOS. Check the GitHub Actions page for the exact status of the branch you are using.
 
@@ -602,7 +608,7 @@ The test workflow runs on Windows, Ubuntu and macOS. Check the GitHub Actions pa
 | [UI functionality inventory](docs/ui-functionality-inventory.md) | Inventory of implemented interface functionality. |
 | [UI control handler map](docs/ui-control-handler-map.md) | Mapping between UI controls and their handlers. |
 | [UI regression checklist](docs/ui-regression-checklist.md) | UI regression checks. |
-| [GitHub Issues](https://github.com/RustamovAkrom/JARVIS/issues) | Bug reports and feature requests. |
+| [GitHub Issues](https://github.com/mkoc0077-eng/yap/issues) | Bug reports and feature requests. |
 
 ## Contributing
 
@@ -619,7 +625,7 @@ For plugins and connected apps, document required credentials, requested scopes,
 
 ## Support and license
 
-- **Issues:** [GitHub Issues](https://github.com/RustamovAkrom/JARVIS/issues)
+- **Issues:** [GitHub Issues](https://github.com/mkoc0077-eng/yap/issues)
 - **Portfolio:** [akrom-rustamov.vercel.app](https://akrom-rustamov.vercel.app/)
 
 When reporting a problem, include the operating system, Python version, selected AI engine/provider, steps to reproduce and a sanitized error log. Remove API keys, bot tokens, OAuth credentials, pairing codes and private content before sharing diagnostics.

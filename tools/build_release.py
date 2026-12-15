@@ -30,7 +30,7 @@ def remove_path(path: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=ROOT / "release")
-    parser.add_argument("--repo-url", default="https://github.com/RustamovAkrom/JARVIS")
+    parser.add_argument("--repo-url", default="https://github.com/mkoc0077-eng/yap")
     parser.add_argument("--channel", default="stable")
     args = parser.parse_args()
 
