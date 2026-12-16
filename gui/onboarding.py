@@ -168,7 +168,7 @@ class _OnboardingTitleBar(QFrame):
 
 
 class OnboardingDialog(QDialog):
-    """Four-step first-run wizard; reconfiguration mode only asks for a new key."""
+    """Four-step first-run wizard; Gemini is optional unless reconfiguring it."""
 
     completed = pyqtSignal(dict)
 
@@ -450,8 +450,8 @@ class OnboardingDialog(QDialog):
 
     def _build_api_page(self) -> None:
         _, layout = self._page(
-            "Connect Google Gemini",
-            "JARVIS uses Gemini Live as its default Online assistant.",
+            "Choose your AI setup",
+            "Use Gemini online, or continue without an API key in local mode. You can configure a local model later in Settings.",
         )
         self._api_hint = QLabel()
         self._api_hint.setWordWrap(True)
@@ -477,7 +477,15 @@ class OnboardingDialog(QDialog):
             lambda: QDesktopServices.openUrl(QUrl(GOOGLE_AI_STUDIO_URL))
         )
         self._buttons["open_ai_studio"] = open_link
-        layout.addWidget(open_link, 0, Qt.AlignmentFlag.AlignLeft)
+        api_actions = QHBoxLayout()
+        api_actions.addWidget(open_link)
+        self._use_local_btn = QPushButton()
+        self._use_local_btn.setObjectName("OnboardingLocalMode")
+        self._use_local_btn.clicked.connect(self._finish_local_only)
+        self._buttons["use_local"] = self._use_local_btn
+        api_actions.addWidget(self._use_local_btn)
+        api_actions.addStretch(1)
+        layout.addLayout(api_actions)
 
         self._api_status = QLabel()
         self._api_status.setWordWrap(True)
@@ -562,7 +570,7 @@ class OnboardingDialog(QDialog):
         )
         self._api_hint.setText(
             self._t(
-                "Create an API key in Google AI Studio. JARVIS stores it in your local profile configuration; requests are sent directly to Google."
+                "Gemini is optional. To use Gemini Live, create a key in Google AI Studio; otherwise choose local mode below."
             )
         )
         self._country_combo.setAccessibleDescription(
@@ -571,6 +579,8 @@ class OnboardingDialog(QDialog):
         self._country_combo.setItemText(0, self._t("Select your country or region"))
         self._show_key.setText(self._t("Show API key"))
         self._buttons["open_ai_studio"].setText(self._t("Open Google AI Studio"))
+        self._use_local_btn.setText(self._t("Continue without Gemini — local mode"))
+        self._use_local_btn.setVisible(not self._reconfigure)
         if self._api_status.text() == "":
             self._api_status.setText(
                 self._t(
@@ -600,13 +610,7 @@ class OnboardingDialog(QDialog):
         self._update_navigation()
 
     def _update_navigation(self, *_args) -> None:
-        self._next_btn.setEnabled(
-            self._step != 1
-            or (
-                self._agreement_check.isChecked()
-                and self._cloud_voice_check.isChecked()
-            )
-        )
+        self._next_btn.setEnabled(self._step != 1 or self._agreement_check.isChecked())
 
     def _back(self) -> None:
         if self._step > 0 and not self._reconfigure:
@@ -621,9 +625,7 @@ class OnboardingDialog(QDialog):
             self._country_error.show()
             self._country_combo.setFocus()
             return
-        if self._step == 1 and not (
-            self._agreement_check.isChecked() and self._cloud_voice_check.isChecked()
-        ):
+        if self._step == 1 and not self._agreement_check.isChecked():
             return
         if self._step < 3:
             self._step += 1
@@ -637,6 +639,14 @@ class OnboardingDialog(QDialog):
             self._api_status.setText(self._t("Enter a Gemini API key."))
             self._api_status.setStyleSheet(f"color:{C.RED};")
             self._api_input.setFocus()
+            return
+        if not self._reconfigure and not self._cloud_voice_check.isChecked():
+            self._api_status.setText(
+                self._t(
+                    "Gemini Live sends voice audio to Google. Give consent or choose local mode."
+                )
+            )
+            self._api_status.setStyleSheet(f"color:{C.RED};")
             return
         if self._worker is not None:
             return
@@ -673,6 +683,7 @@ class OnboardingDialog(QDialog):
         }
         payload = {
             "gemini_api_key": self._api_input.text().strip(),
+            "local_only": False,
             "ui_language": self._language,
             "country_code": str(self._country_combo.currentData() or ""),
             "computer_permissions": permissions,
@@ -683,6 +694,45 @@ class OnboardingDialog(QDialog):
             "reconfigure": self._reconfigure,
         }
         self.completed.emit(payload)
+        self.accept()
+
+    def _finish_local_only(self) -> None:
+        """Finish first-run setup without storing or contacting an AI API."""
+        if self._reconfigure:
+            return
+        if not str(self._country_combo.currentData() or "").strip():
+            self._country_error.setText(
+                self._t("Select your country or region before continuing.")
+            )
+            self._country_error.show()
+            self._step = 0
+            self._show_step()
+            return
+        if not self._agreement_check.isChecked():
+            self._step = 1
+            self._show_step()
+            self._api_status.setText(
+                self._t("Accept the terms before continuing in local mode.")
+            )
+            self._api_status.setStyleSheet(f"color:{C.RED};")
+            return
+        permissions = {
+            key: check.isChecked() for key, check in self._permission_checks.items()
+        }
+        self.completed.emit(
+            {
+                "gemini_api_key": "",
+                "local_only": True,
+                "ui_language": self._language,
+                "country_code": str(self._country_combo.currentData() or ""),
+                "computer_permissions": permissions,
+                "terms_accepted": True,
+                "cloud_voice_consent": False,
+                "agreement_version": AGREEMENT_VERSION,
+                "privacy_notice_version": PRIVACY_NOTICE_VERSION,
+                "reconfigure": False,
+            }
+        )
         self.accept()
 
     def reject(self) -> None:

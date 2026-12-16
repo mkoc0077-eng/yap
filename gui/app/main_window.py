@@ -19535,6 +19535,16 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             if d.get("gemini_api_key"):
                 return True
 
+            # A first-run local-only choice is an explicit, completed setup —
+            # not a missing credential that should be silently treated as one.
+            if (
+                d.get("onboarding_completed") is True
+                and d.get("local_only_onboarding") is True
+                and isinstance(d.get("local_mode"), dict)
+                and d["local_mode"].get("enabled") is True
+            ):
+                return True
+
             # Gemini is not mandatory when the user has already configured
             # another model pipeline. This lets users remove a Gemini key and
             # continue with an Offline or alternative Online provider.
@@ -19590,15 +19600,22 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if not isinstance(payload, dict):
             return
         key = str(payload.get("gemini_api_key") or "").strip()
-        if not key:
+        local_only = bool(payload.get("local_only"))
+        reconfigure = bool(payload.get("reconfigure"))
+        if not key and (not local_only or reconfigure):
             QMessageBox.warning(
                 self,
                 self._tr("Setup"),
                 self._tr("A Gemini API key is required to start JARVIS."),
             )
             return
-
-        reconfigure = bool(payload.get("reconfigure"))
+        if key and local_only:
+            QMessageBox.warning(
+                self,
+                self._tr("Setup"),
+                self._tr("Choose either Gemini or API-free local mode, not both."),
+            )
+            return
         country_code = str(payload.get("country_code") or "").strip().upper()
         if not reconfigure and (len(country_code) != 2 or not country_code.isalpha()):
             QMessageBox.warning(
@@ -19608,15 +19625,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
             return
 
-        if not reconfigure and not (
-            bool(payload.get("terms_accepted"))
-            and bool(payload.get("cloud_voice_consent"))
+        if not reconfigure and not bool(payload.get("terms_accepted")):
+            QMessageBox.warning(
+                self,
+                self._tr("Setup"),
+                self._tr("Accept the terms before continuing."),
+            )
+            return
+        if (
+            not reconfigure
+            and not local_only
+            and not bool(payload.get("cloud_voice_consent"))
         ):
             QMessageBox.warning(
                 self,
                 self._tr("Setup"),
                 self._tr(
-                    "Accept the terms and cloud voice processing notice to continue."
+                    "Gemini Live sends voice audio to Google. Give consent or choose local mode."
                 ),
             )
             return
@@ -19630,7 +19655,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             "Linux": "linux",
         }.get(platform.system(), "linux")
 
-        updates = {"gemini_api_key": key}
+        updates = {}
+        if key:
+            updates["gemini_api_key"] = key
         if not reconfigure:
             permissions = payload.get("computer_permissions")
             permissions = permissions if isinstance(permissions, dict) else {}
@@ -19661,11 +19688,25 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     ),
                     "terms_accepted_at": datetime.now(timezone.utc).isoformat(),
                     "onboarding_completed": True,
+                    "local_only_onboarding": local_only,
                 }
             )
 
         try:
-            update_json(API_FILE, lambda current: current.update(updates))
+
+            def persist_setup(current):
+                current.update(updates)
+                if not reconfigure:
+                    if local_only:
+                        current.pop("gemini_api_key", None)
+                    local_settings = current.get("local_mode")
+                    local_settings = (
+                        dict(local_settings) if isinstance(local_settings, dict) else {}
+                    )
+                    local_settings["enabled"] = local_only
+                    current["local_mode"] = local_settings
+
+            update_json(API_FILE, persist_setup)
         except Exception as exc:
             QMessageBox.critical(
                 self,

@@ -63,6 +63,71 @@ def test_startup_still_requires_gemini_key_when_gemini_is_selected():
             assert MainWindow._check_config(None) is False
 
 
+def test_startup_accepts_explicitly_completed_local_only_setup():
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "api_keys.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "os_system": "windows",
+                    "onboarding_completed": True,
+                    "local_only_onboarding": True,
+                    "local_mode": {"enabled": True},
+                }
+            ),
+            encoding="utf-8",
+        )
+        with patch("gui.app.main_window.API_FILE", path):
+            assert MainWindow._check_config(None) is True
+
+
+def test_startup_rejects_completed_local_only_setup_when_local_mode_is_disabled():
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "api_keys.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "os_system": "windows",
+                    "onboarding_completed": True,
+                    "local_only_onboarding": True,
+                    "local_mode": {"enabled": False},
+                }
+            ),
+            encoding="utf-8",
+        )
+        with (
+            patch("gui.app.main_window.API_FILE", path),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="online"
+            ),
+            patch("memory.config_manager.get_provider_mode", return_value="gemini"),
+        ):
+            assert MainWindow._check_config(None) is False
+
+
+def test_startup_rejects_local_only_marker_without_completed_setup():
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "api_keys.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "os_system": "windows",
+                    "local_only_onboarding": True,
+                    "onboarding_completed": False,
+                }
+            ),
+            encoding="utf-8",
+        )
+        with (
+            patch("gui.app.main_window.API_FILE", path),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="online"
+            ),
+            patch("memory.config_manager.get_provider_mode", return_value="gemini"),
+        ):
+            assert MainWindow._check_config(None) is False
+
+
 def test_startup_accepts_existing_gemini_key_without_pipeline():
     with TemporaryDirectory() as directory:
         path = Path(directory) / "api_keys.json"

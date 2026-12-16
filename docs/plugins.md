@@ -1,8 +1,8 @@
 # JARVIS Plugin Catalogue
 
-This catalogue documents every standalone Python plugin module currently present in the repository's `plugins/` directory on the `v2` branch.
+This curated catalogue highlights documented plugin tools from the repository's `plugins/` directory; it is not a complete inventory of every standalone module or declaration.
 
-**Catalogue size: 41 plugin modules.** The names in parentheses are the exact tool identifiers exposed to the assistant. Select a plugin name to open its implementation.
+**Catalogue size: 42 documented entries.** The names in parentheses are tool identifiers for the listed entries. The runtime plugin manager is the source of truth for modules currently loaded and available on a particular machine.
 
 | Emoji | # | Plugin name | Description |
 |:---:|---:|---|---|
@@ -46,10 +46,13 @@ This catalogue documents every standalone Python plugin module currently present
 | 📞 | 38 | [WhatsApp Call](../plugins/whatsapp_call.py) (`whatsapp_call`) | Places WhatsApp voice or video calls to a named contact and can hang up an active call. The shared WhatsApp driver supports different desktop/browser transports depending on OS and configuration; the user must be signed in to WhatsApp. |
 | 🛡️ | 39 | [WhatsApp Call Guard](../plugins/whatsapp_guard.py) (`whatsapp_guard`) | Handles incoming WhatsApp calls according to the user's instruction: announce, accept, decline, send a text response or speak to the caller. The source explicitly warns that automated WhatsApp operation is not permitted by WhatsApp and may put the account at risk of restriction; enable only after understanding that risk. |
 | ▶️ | 40 | [YouTube Controller](../plugins/youtube_control.py) (`youtube_controller`) | Controls an already-open YouTube tab using keyboard/desktop automation: play/pause, captions, next/previous video, seek, rewind/forward, volume, playback speed, fullscreen, theater/miniplayer and supported ad skipping. It does not search for or open new videos. |
+| 🎬 | 41 | [YouTube Creator](../plugins/youtube_creator.py) (`youtube_creator`) | Stores a local creator content calendar and video packages, records user-entered analytics, estimates revenue from user-provided RPM assumptions and produces a pre-publication checklist. It does not call YouTube, upload, schedule on the platform, import Analytics or guarantee revenue; see the [guide](youtube-creator.md). |
 
-| 🧠 | 41 | [Network Intelligence](../plugins/network_intelligence.py) (`network_intelligence`) | Uses PyShark with Wireshark/TShark for PCAP/PCAPNG dissection, optional background live capture, GUI launch, traffic statistics, DNS/top-talker analysis and heuristic alerts. Background monitoring is opt-in and requires Wireshark/TShark, Npcap/libpcap and appropriate permissions. See the [setup and analysis guide](network_intelligence.md). |\n\n## Catalogue notes
+| 🧠 | 42 | [Network Intelligence](../plugins/network_intelligence.py) (`network_intelligence`) | Uses PyShark with Wireshark/TShark for PCAP/PCAPNG dissection, optional background live capture, GUI launch, traffic statistics, DNS/top-talker analysis and heuristic alerts. Background monitoring is opt-in and requires Wireshark/TShark, Npcap/libpcap and appropriate permissions. See the [setup and analysis guide](network_intelligence.md). |
 
-- The catalogue is a snapshot of the repository's `v2` branch. The plugin manager in the running application is the source of truth for which modules actually loaded on a particular machine.
+## Catalogue notes
+
+- This curated catalogue may not list every plugin module or reflect every branch change. The plugin manager in the running application is the source of truth for which modules actually loaded on a particular machine.
 - The plugin loader scans top-level `plugins/*.py` files that do not begin with an underscore and validates their `PLUGIN` declaration and `run()` handler. A module can be present in the repository but still be unavailable if an optional dependency, companion application, account authorization, device or operating-system capability is missing.
 - Files such as `_google_core.py`, `_whatsapp_core.py`, `_live_panels_core.py`, `_hands.py` and other `_*_core.py` modules are shared implementation helpers, not separate user-facing plugins. `_template.py` is a starter template, and `gods_eye_view.html` is a plugin asset.
 - Some plugins use cameras, screen capture, keyboard/mouse automation, local files, third-party accounts or external services. Read the relevant source and settings before enabling them. Trusted built-ins execute in-process; user plugins and explicitly isolated plugins use a bounded child process. Neither mode is a complete filesystem/network sandbox, and both require source and permission review.

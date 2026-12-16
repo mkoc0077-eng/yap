@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import operator
 import os
 import re
@@ -176,7 +177,7 @@ def respond(text: str) -> LocalReply:
         return LocalReply(
             "Temel yerel JARVIS komutları: durum, tarih-saat, hesapla, plan yap, "
             "not al/hatırla, not ara, görev ekle/tamamla, görevlerimi göster, "
-            "hatırlatıcı kur ve dosya ara. "
+            "hatırlatıcı kur, dosya ara, YouTube planı/fikri kaydı ve YouTube RPM gelir tahmini. "
             "Bunlar API anahtarı olmadan çalışır. İnternet, Gmail, canlı ses veya "
             "genel sohbet gibi dış bağlantılar ise ayrıca izin ya da yerel model ister."
         )
@@ -190,6 +191,82 @@ def respond(text: str) -> LocalReply:
             return LocalReply("Bu hesabı güvenli yerel hesaplayıcıyla çözemiyorum; ifadeyi sadeleştir.")
     if any(x in q for x in ("api gerekiyor", "api gerekli mi", "api olmadan", "apiyi sil", "api'yi sil")):
         return LocalReply("Temel yerel komutlar API gerektirmez. Bu modda API anahtarı kullanılmıyor; bulut ve dış hesap özellikleri ayrı bağlantı ister.")
+    if q.startswith(("youtube fikir ekle ", "kanal fikri ekle ")):
+        idea = re.sub(
+            r"^(youtube fikir ekle|kanal fikri ekle)\s*:?[ ]*", "", raw, flags=re.I
+        ).strip()
+        if not idea:
+            return LocalReply("Kaydetmem için YouTube video fikrini de yaz.")
+        _append_record("youtube_ideas.jsonl", idea[:600])
+        return LocalReply(f"YouTube video fikri yerel olarak kaydedildi: {idea[:600]}")
+    if any(
+        x in q
+        for x in ("youtube fikirlerim", "youtube fikir listesi", "kanal fikirlerim")
+    ):
+        ideas = _recent_records("youtube_ideas.jsonl", 20)
+        return LocalReply(
+            "Yerel YouTube fikirlerin:\n"
+            + (
+                "\n".join(f"- {item}" for item in ideas)
+                if ideas
+                else "Henüz kayıtlı fikir yok."
+            )
+        )
+    if q.startswith(("youtube gelir hesapla ", "youtube gelir tahmini ")):
+        parts = raw.split()
+        if len(parts) < 6:
+            return LocalReply(
+                "Kullanım: youtube gelir hesapla <görüntülenme> <düşük RPM> <yüksek RPM> <para birimi>. Örnek: youtube gelir hesapla 100000 20 50 TRY"
+            )
+        try:
+            views, low, high = (
+                float(parts[-4].replace(",", ".")),
+                float(parts[-3].replace(",", ".")),
+                float(parts[-2].replace(",", ".")),
+            )
+            if (
+                not all(math.isfinite(value) for value in (views, low, high))
+                or not views.is_integer()
+                or min(views, low, high) < 0
+                or high < low
+            ):
+                raise ValueError
+            currency = parts[-1].upper()
+            estimate_low, estimate_high = views / 1000 * low, views / 1000 * high
+            return LocalReply(
+                f"Varsayıma dayalı tahmin: {views:,.0f} görüntülenme ve {low:g}–{high:g} {currency} RPM ile "
+                f"yaklaşık {estimate_low:,.2f}–{estimate_high:,.2f} {currency}. Bu garanti veya YouTube Analytics verisi değildir; gerçek gelir değişebilir."
+            )
+        except (ValueError, OverflowError):
+            return LocalReply(
+                "Görüntülenme sayısını tam sayı; RPM değerlerini sonlu, sıfır veya pozitif sayılar olarak gir. Yüksek RPM düşük olandan küçük olmasın."
+            )
+    if q.startswith(
+        (
+            "youtube plan ",
+            "youtube planı ",
+            "youtube kanal planı ",
+            "youtube otomasyon planı ",
+        )
+    ):
+        topic = (
+            re.sub(
+                r"^youtube\s+(planı?|kanal planı|otomasyon planı)\s*:?[ ]*",
+                "",
+                raw,
+                flags=re.I,
+            ).strip()
+            or "hedef kitlen"
+        )
+        return LocalReply(
+            f"API'siz yerel YouTube çalışma planı — {topic}:\n"
+            "1) Hedef izleyiciyi ve tek bir sorunu tanımla. 2) Üç özgün içerik sütunu seç. "
+            "3) Haftalık ritim belirle: sürdürülebilir bir ana video ve ondan türetilmiş kısa klip taslakları. "
+            "4) Her fikir için başlık seçenekleri, ilk 15 saniyelik kanca, bölüm taslağı, açıklama, altyazı ve küçük resim konsepti hazırla. "
+            "5) Yayın tarihini saat dilimiyle kaydet; telif, sponsorluk/affiliate beyanı, çocuklara yönelik içerik ve topluluk kurallarını kontrol et. "
+            "6) YouTube Studio'da son kontrolü yap, yayımla ve gerçek görüntülenme/izlenme süresi/gelir verisini haftalık kaydet. "
+            "Bu yerel mod YouTube'a yükleme yapmaz veya sonuç/gelir garantisi vermez."
+        )
     if any(x in q for x in ("plan yap", "planla", "adımlara ayır")):
         goal = re.sub(r"\b(plan yap|planla|adımlara ayır)\b", "", raw, flags=re.I).strip(" :") or "verilen hedef"
         return LocalReply(

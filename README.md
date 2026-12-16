@@ -406,7 +406,7 @@ Python **3.14** is the development and Windows release version. Python **3.12–
 - Python 3.12 or newer (Python 3.14 is the recommended development and release version; CI currently covers 3.12, 3.13 and 3.14).
 - Windows, macOS or Linux.
 - Internet access for initial dependency/browser installation and hosted AI services.
-- A Gemini API key for the default Gemini Live engine.
+- A Gemini API key only if you choose the Gemini Live engine; API-free local mode does not require one.
 - Microphone and audio output for voice interaction.
 - Optional local model server and model files for local inference.
 
@@ -482,11 +482,20 @@ The setup script installs the Python dependencies from `requirements.txt`, prepa
 ### First launch
 
 1. Start JARVIS.
-2. Configure the Gemini API key or select another AI engine.
+2. Choose Gemini, a configured local/alternate model, or **Continue without Gemini — local mode**. The local mode starts without an API key and offers deterministic essentials; configure Ollama/LM Studio or another model later in **SETUP → ENGINE & PROVIDERS** for richer conversations.
 3. Select and test the microphone and output device.
 4. Review the assistant identity, language and appearance settings.
 5. Review **Security & Permissions** before enabling Agent mode.
 6. Enable only the plugins and connected apps you intend to use.
+
+### YouTube creator workflow
+
+The `youtube_creator` plugin provides a local content calendar and draft packages
+(title, hook, script/outline, description, tags, thumbnail concept, CTA and
+optional timezone-aware target date), user-entered metrics, a publishing review
+checklist and revenue scenarios based on your own RPM assumptions. It does not
+connect to YouTube, upload/schedule videos on the platform or fetch Analytics;
+review and publish through YouTube Studio. See the [YouTube Creator guide](docs/youtube-creator.md).
 
 ### Browser runtime recovery
 
@@ -606,6 +615,7 @@ The test workflow runs on Windows, Ubuntu and macOS. Check the GitHub Actions pa
 | [Gemini configuration](docs/gemini.md) | Gemini Live setup, API keys, model selection and troubleshooting. |
 | [Local and third-party models](docs/local-llm.md) | Local model servers, hosted providers, STT, LLM, TTS and sidecar configuration. |
 | [Plugin guide](docs/plugins.md) | Plugin contract, settings, enable/disable behavior and examples. |
+| [YouTube Creator](docs/youtube-creator.md) | Local video planning, creator calendar, user-entered performance metrics and RPM-based revenue scenarios. |
 | [UI settings architecture](docs/ui-settings-architecture.md) | Settings Center architecture and persistence contracts. |
 | [UI functionality inventory](docs/ui-functionality-inventory.md) | Inventory of implemented interface functionality. |
 | [UI control handler map](docs/ui-control-handler-map.md) | Mapping between UI controls and their handlers. |

@@ -67,6 +67,12 @@ class SettingsComponentTests(unittest.TestCase):
             "autostart": lambda: False,
             "morning_brief": lambda: False,
             "fullscreen": lambda: False,
+            "local_mode": lambda: False,
+            "local_autosave": lambda: False,
+            "daily_summary": lambda: False,
+            "restore_tabs": lambda: False,
+            "startup_phone_card": lambda: False,
+            "safe_error_recovery": lambda: False,
         }
         with patch("memory.config_manager.get_ui_language", return_value="en"):
             page = GeneralSettingsPage(
@@ -929,6 +935,12 @@ class SettingsComponentTests(unittest.TestCase):
                 "autostart": lambda: False,
                 "morning_brief": lambda: False,
                 "fullscreen": lambda: False,
+                "local_mode": lambda: False,
+                "local_autosave": lambda: False,
+                "daily_summary": lambda: False,
+                "restore_tabs": lambda: False,
+                "startup_phone_card": lambda: False,
+                "safe_error_recovery": lambda: False,
             },
             actions={},
             languages={"en": "English"},
@@ -945,7 +957,17 @@ class SettingsComponentTests(unittest.TestCase):
             page.close()
 
     def test_general_toggles_reflect_owner_state_after_handler(self):
-        values = {"autostart": False, "morning_brief": True, "fullscreen": False}
+        values = {
+            "autostart": False,
+            "morning_brief": True,
+            "fullscreen": False,
+            "local_mode": False,
+            "local_autosave": False,
+            "daily_summary": False,
+            "restore_tabs": False,
+            "startup_phone_card": False,
+            "safe_error_recovery": False,
+        }
         language = {"value": "en"}
 
         def toggle(key):
@@ -1228,7 +1250,7 @@ class SettingsComponentTests(unittest.TestCase):
         finally:
             dialog.reject()
 
-    def test_onboarding_requires_terms_and_cloud_voice_consent(self):
+    def test_onboarding_requires_terms_but_not_voice_consent_for_navigation(self):
         dialog = OnboardingDialog(language="en")
         self.assertEqual(dialog._stack.count(), 4)
 
@@ -1237,9 +1259,12 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertFalse(dialog._next_btn.isEnabled())
 
         dialog._agreement_check.setChecked(True)
-        self.assertFalse(dialog._next_btn.isEnabled())
-        dialog._cloud_voice_check.setChecked(True)
         self.assertTrue(dialog._next_btn.isEnabled())
+        dialog._step = 3
+        dialog._show_step()
+        dialog.show()
+        self.app.processEvents()
+        self.assertTrue(dialog._use_local_btn.isVisible())
 
         dialog._language_combo.setCurrentIndex(dialog._language_combo.findData("ru"))
         self.assertEqual(
@@ -1248,11 +1273,30 @@ class SettingsComponentTests(unittest.TestCase):
         )
         dialog.reject()
 
+    def test_onboarding_local_choice_emits_explicit_keyless_payload(self):
+        dialog = OnboardingDialog(language="en")
+        try:
+            dialog._country_combo.setCurrentIndex(dialog._country_combo.findData("US"))
+            dialog._agreement_check.setChecked(True)
+            payloads = []
+            dialog.completed.connect(payloads.append)
+            dialog._finish_local_only()
+            self.assertEqual(len(payloads), 1)
+            self.assertTrue(payloads[0]["local_only"])
+            self.assertEqual(payloads[0]["gemini_api_key"], "")
+            self.assertFalse(payloads[0]["cloud_voice_consent"])
+        finally:
+            dialog.reject()
+
     def test_onboarding_and_settings_strings_have_ru_and_uz_translations(self):
         keys = (
             "Terms of use and privacy",
             "Choose what JARVIS may access",
+            "Choose your AI setup",
             "Connect Google Gemini",
+            "Continue without Gemini — local mode",
+            "Gemini is optional. To use Gemini Live, create a key in Google AI Studio; otherwise choose local mode below.",
+            "Gemini Live sends voice audio to Google. Give consent or choose local mode.",
             "I consent to sending voice audio to Google Gemini.",
             "AI providers",
             "Runtime mode",
