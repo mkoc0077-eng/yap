@@ -67,6 +67,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 import time
 import threading
@@ -756,6 +757,17 @@ def call(
     a silent None during a session nobody can debug is how the original problem
     stayed hidden.
     """
+    # Local-first: no cloud quota is used unless explicitly enabled by the user.
+    if os.environ.get("JARVIS_CLOUD_BRAIN", "0").strip().lower() not in {"1", "true", "yes"}:
+        from core import local_brain
+        instruction = ""
+        if config is not None:
+            instruction = getattr(config, "system_instruction", "") or (
+                config.get("system_instruction", "") if isinstance(config, dict) else ""
+            )
+        result = local_brain.ask(instruction, [{"role": "user", "text": str(contents)}], [])
+        return _Reply(result.get("text", "")) if result.get("text") else None
+
     # `tier` is normally FAST or SMART. Anything else is taken to be an explicit
     # model name — screen_agent lets the user pick one in its settings — and it
     # is tried first, with the reasoning ladder behind it. So a user's choice is

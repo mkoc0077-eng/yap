@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import time
 
 
@@ -209,6 +210,13 @@ def ask(system: str, turns: list, decls: list | None) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
     from core import gemini
     from core.action_loader import strip_meta
+
+    # Local-first is the default: no Gemini key, quota or cloud request is
+    # required for the assistant's core planning/status brain. Cloud models
+    # remain opt-in for users who explicitly set JARVIS_CLOUD_BRAIN=1.
+    if os.environ.get("JARVIS_CLOUD_BRAIN", "0").strip().lower() not in {"1", "true", "yes"}:
+        from core import local_brain
+        return local_brain.ask(system, turns, decls)
 
     decls = strip_meta(decls) if decls else None
     rungs: list = []
