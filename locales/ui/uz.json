@@ -370,6 +370,7 @@
     "Continue": "Davom etish",
     "Continue without Gemini — local mode": "Gemini’siz davom etish — mahalliy rejim",
     "Verify key and finish": "Kalitni tekshirish va yakunlash",
+    "Verify key or continue locally": "Kalitni tekshirish yoki mahalliy davom etish",
     "Enter a Gemini API key.": "Gemini API kalitini kiriting.",
     "Accept the terms before continuing.": "Davom etishdan oldin shartlarni qabul qiling.",
     "Accept the terms before continuing in local mode.": "Mahalliy rejimda davom etishdan oldin shartlarni qabul qiling.",

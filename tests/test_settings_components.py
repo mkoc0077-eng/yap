@@ -1262,6 +1262,7 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertTrue(dialog._next_btn.isEnabled())
         dialog._step = 3
         dialog._show_step()
+        self.assertEqual(dialog._next_btn.text(), "Verify key or continue locally")
         dialog.show()
         self.app.processEvents()
         self.assertTrue(dialog._use_local_btn.isVisible())
@@ -1288,6 +1289,32 @@ class SettingsComponentTests(unittest.TestCase):
         finally:
             dialog.reject()
 
+    def test_onboarding_blank_key_defaults_to_local_mode_not_an_api_key_error(self):
+        dialog = OnboardingDialog(language="en")
+        try:
+            dialog._country_combo.setCurrentIndex(dialog._country_combo.findData("US"))
+            dialog._agreement_check.setChecked(True)
+            payloads = []
+            dialog.completed.connect(payloads.append)
+            dialog._verify_api_key()
+            self.assertEqual(len(payloads), 1)
+            self.assertTrue(payloads[0]["local_only"])
+            self.assertEqual(payloads[0]["gemini_api_key"], "")
+            self.assertNotEqual(dialog._api_status.text(), "Enter a Gemini API key.")
+        finally:
+            dialog.reject()
+
+    def test_reconfigure_still_requires_a_gemini_key(self):
+        dialog = OnboardingDialog(language="en", reconfigure=True)
+        try:
+            payloads = []
+            dialog.completed.connect(payloads.append)
+            dialog._verify_api_key()
+            self.assertFalse(payloads)
+            self.assertEqual(dialog._api_status.text(), "Enter a Gemini API key.")
+        finally:
+            dialog.reject()
+
     def test_onboarding_and_settings_strings_have_ru_and_uz_translations(self):
         keys = (
             "Terms of use and privacy",
@@ -1295,6 +1322,7 @@ class SettingsComponentTests(unittest.TestCase):
             "Choose your AI setup",
             "Connect Google Gemini",
             "Continue without Gemini — local mode",
+            "Verify key or continue locally",
             "Gemini is optional. To use Gemini Live, create a key in Google AI Studio; otherwise choose local mode below.",
             "Gemini Live sends voice audio to Google. Give consent or choose local mode.",
             "I consent to sending voice audio to Google Gemini.",

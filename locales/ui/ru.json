@@ -370,6 +370,7 @@
     "Continue": "Продолжить",
     "Continue without Gemini — local mode": "Продолжить без Gemini — локальный режим",
     "Verify key and finish": "Проверить ключ и завершить",
+    "Verify key or continue locally": "Проверить ключ или продолжить локально",
     "Enter a Gemini API key.": "Введите API-ключ Gemini.",
     "Accept the terms before continuing.": "Примите условия, чтобы продолжить.",
     "Accept the terms before continuing in local mode.": "Примите условия, чтобы продолжить в локальном режиме.",

@@ -552,9 +552,7 @@ class OnboardingDialog(QDialog):
         )
         self._exit_btn.setText(self._t("Exit JARVIS"))
         self._back_btn.setText(self._t("Back"))
-        self._next_btn.setText(
-            self._t("Verify key and finish") if self._step == 3 else self._t("Continue")
-        )
+        self._next_btn.setText(self._next_button_text())
         self._agreement_check.setText(self._t("I have read and agree to these terms."))
         self._cloud_voice_check.setText(
             self._t("I consent to sending voice audio to Google Gemini.")
@@ -597,6 +595,16 @@ class OnboardingDialog(QDialog):
             self._retranslate()
             self._show_step()
 
+    def _next_button_text(self) -> str:
+        if self._step != 3:
+            return self._t("Continue")
+        label = (
+            "Verify key and finish"
+            if self._reconfigure
+            else "Verify key or continue locally"
+        )
+        return self._t(label)
+
     def _show_step(self) -> None:
         self._stack.setCurrentIndex(self._step)
         self._step_label.setText(
@@ -604,9 +612,7 @@ class OnboardingDialog(QDialog):
         )
         self._back_btn.setVisible(not self._reconfigure)
         self._back_btn.setEnabled(self._step > 0 and not self._reconfigure)
-        self._next_btn.setText(
-            self._t("Verify key and finish") if self._step == 3 else self._t("Continue")
-        )
+        self._next_btn.setText(self._next_button_text())
         self._update_navigation()
 
     def _update_navigation(self, *_args) -> None:
@@ -636,6 +642,9 @@ class OnboardingDialog(QDialog):
     def _verify_api_key(self) -> None:
         key = self._api_input.text().strip()
         if not key:
+            if not self._reconfigure:
+                self._finish_local_only()
+                return
             self._api_status.setText(self._t("Enter a Gemini API key."))
             self._api_status.setStyleSheet(f"color:{C.RED};")
             self._api_input.setFocus()
