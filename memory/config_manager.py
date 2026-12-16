@@ -334,6 +334,32 @@ def save_conversation_memory(*, enabled=None, days=None) -> dict:
     return updates
 
 
+# ── Local-first reliability settings ────────────────────────────────────────
+LOCAL_MODE_DEFAULTS = {
+    "enabled": True,
+    "autosave": True,
+    "daily_summary": True,
+    "restore_tabs": True,
+    "startup_phone_card": True,
+    "safe_error_recovery": True,
+}
+
+
+def get_local_mode_settings() -> dict:
+    raw = load_api_keys().get("local_mode", {})
+    raw = raw if isinstance(raw, dict) else {}
+    return {key: bool(raw.get(key, default)) for key, default in LOCAL_MODE_DEFAULTS.items()}
+
+
+def save_local_mode_setting(name: str, enabled: bool) -> dict:
+    if name not in LOCAL_MODE_DEFAULTS:
+        raise ValueError(f"Unknown local mode setting: {name}")
+    current = get_local_mode_settings()
+    current[name] = bool(enabled)
+    _patch_config(local_mode=current)
+    return current
+
+
 # ── Presence ────────────────────────────────────────────────────────────────
 
 PRESENCE_DEFAULTS = {"enabled": True, "away_minutes": 10, "greet": True}

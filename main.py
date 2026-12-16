@@ -4413,9 +4413,10 @@ class JarvisLive:
         # error. Keep the event loop alive so typed local commands, dashboard
         # controls and shutdown persistence continue to work without retries.
         try:
-            from memory.config_manager import get_gemini_key
+            from memory.config_manager import get_gemini_key, get_local_mode_settings
 
-            if not get_gemini_key() and self._resolve_engine_caps() is None:
+            local_settings = get_local_mode_settings()
+            if local_settings["enabled"] and not get_gemini_key() and self._resolve_engine_caps() is None:
                 self._engine_caps = None
                 self.ui.set_state("READY")
                 self.ui.write_log("SYS: API'siz yerel mod aktif — Gemini bağlantısı atlandı.")
@@ -4940,7 +4941,13 @@ class JarvisLive:
             finally:
                 self.session = None
                 # Save every non-empty session, including local API-free turns.
-                if self._session_log:
+                try:
+                    from memory.config_manager import get_local_mode_settings
+
+                    autosave_enabled = get_local_mode_settings()["autosave"]
+                except Exception:
+                    autosave_enabled = True
+                if self._session_log and autosave_enabled:
                     if self._shutdown_requested:
                         # Shutdown is the end of this session: await the save
                         # before quitting so the task cannot be abandoned.
@@ -5067,7 +5074,9 @@ def main():
             # connected: phone installation and today's durable memory summary.
             try:
                 from memory.memory_manager import load_memory
+                from memory.config_manager import get_local_mode_settings
 
+                local_settings = get_local_mode_settings()
                 sessions = load_memory().get("sessions", [])
                 today = datetime.now().strftime("%Y-%m-%d")
                 today_rows = [
@@ -5079,13 +5088,16 @@ def main():
                     for row in today_rows[-5:]
                     if str(row.get("summary") or "").strip()
                 )
-                phone_text = (
-                    "Telefon bağlantısı hazır olduğunda JARVIS içindeki Remote Dashboard "
-                    "adresini ve QR kodunu kullan. Telefonda açılan sayfadan 'Ana ekrana ekle' "
-                    "veya 'Uygulamayı yükle' seçeneğini seçebilirsin.\n\n"
-                    "Bugünün yerel hafıza özeti:\n"
-                    + (summary or "Bugün için daha önce kaydedilmiş özet yok.")
-                )
+                blocks = []
+                if local_settings["startup_phone_card"]:
+                    blocks.append(
+                        "Telefon bağlantısı hazır olduğunda JARVIS içindeki Remote Dashboard "
+                        "adresini ve QR kodunu kullan. Telefonda açılan sayfadan 'Ana ekrana ekle' "
+                        "veya 'Uygulamayı yükle' seçeneğini seçebilirsin."
+                    )
+                if local_settings["daily_summary"]:
+                    blocks.append("Bugünün yerel hafıza özeti:\n" + (summary or "Bugün için daha önce kaydedilmiş özet yok."))
+                phone_text = "\n\n".join(blocks)
                 ui.show_content("Telefonu Bağla ve Bugünü Özetle", phone_text, key="startup-briefing")
             except Exception as exc:
                 print(f"[Startup] İlk ekran özeti gösterilemedi: {type(exc).__name__}: {exc}")

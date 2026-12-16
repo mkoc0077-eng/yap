@@ -67,6 +67,22 @@ class GeneralSettingsPage(QWidget):
             "fullscreen",
         )
 
+        local = SettingsSection(
+            "Local-first reliability",
+            "Keep basic JARVIS functions available without an API and protect work during shutdown.",
+            translator=self._tr,
+        )
+        for title, description, setting_id in (
+            ("API-free local mode", "Use the deterministic local brain when no cloud or local model is configured.", "local_mode"),
+            ("Automatic memory save", "Save conversations and tasks when JARVIS closes.", "local_autosave"),
+            ("Daily summary", "Show and store a summary of today's work on the next launch.", "daily_summary"),
+            ("Restore tabs", "Reopen the last selected chat, task and workspace tabs.", "restore_tabs"),
+            ("Startup phone card", "Show phone installation and dashboard instructions on the first screen.", "startup_phone_card"),
+            ("Safe error recovery", "Use local fallback summaries and continue closing when a save operation fails.", "safe_error_recovery"),
+        ):
+            self._add_toggle(local, title, description, setting_id, setting_id)
+        layout.addWidget(local)
+
         language = SettingsSection(
             "Language & region",
             "Choose your interface language and preferred country or region in one place.",
@@ -200,6 +216,12 @@ class GeneralSettingsPage(QWidget):
             ("autostart", "autostart"),
             ("morning_brief", "morning_brief"),
             ("fullscreen", "fullscreen"),
+            ("local_mode", "local_mode"),
+            ("local_autosave", "local_autosave"),
+            ("daily_summary", "daily_summary"),
+            ("restore_tabs", "restore_tabs"),
+            ("startup_phone_card", "startup_phone_card"),
+            ("safe_error_recovery", "safe_error_recovery"),
         ):
             widget = self.findChild(QCheckBox, control)
             if widget is not None:

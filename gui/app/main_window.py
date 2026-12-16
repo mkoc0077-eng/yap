@@ -9104,6 +9104,10 @@ class MainWindow(QMainWindow):
     def _restore_ui_state(self) -> None:
         """Restore only valid indices; corrupted state cannot break startup."""
         try:
+            from memory.config_manager import get_local_mode_settings
+
+            if not get_local_mode_settings()["restore_tabs"]:
+                return
             state = _read_full_config().get("ui_state", {})
             if not isinstance(state, dict):
                 return
@@ -12992,18 +12996,41 @@ class MainWindow(QMainWindow):
     def _build_general_settings_page(self):
         from gui.settings.categories.general import GeneralSettingsPage
         from gui.components.settings import SettingRow, SettingsSection
-        from memory.config_manager import get_brief_enabled, get_country_code
+        from memory.config_manager import (
+            get_brief_enabled,
+            get_country_code,
+            get_local_mode_settings,
+            save_local_mode_setting,
+        )
+
+        def _local_state(name):
+            return lambda: get_local_mode_settings().get(name, True)
+
+        def _local_action(name):
+            return lambda: save_local_mode_setting(name, not _local_state(name)())
 
         page = GeneralSettingsPage(
             state={
                 "autostart": self._check_autostart,
                 "morning_brief": get_brief_enabled,
                 "fullscreen": self.isFullScreen,
+                "local_mode": _local_state("enabled"),
+                "local_autosave": _local_state("autosave"),
+                "daily_summary": _local_state("daily_summary"),
+                "restore_tabs": _local_state("restore_tabs"),
+                "startup_phone_card": _local_state("startup_phone_card"),
+                "safe_error_recovery": _local_state("safe_error_recovery"),
             },
             actions={
                 "autostart": self._toggle_autostart,
                 "morning_brief": self._toggle_brief,
                 "fullscreen": self._toggle_fullscreen,
+                "local_mode": _local_action("enabled"),
+                "local_autosave": _local_action("autosave"),
+                "daily_summary": _local_action("daily_summary"),
+                "restore_tabs": _local_action("restore_tabs"),
+                "startup_phone_card": _local_action("startup_phone_card"),
+                "safe_error_recovery": _local_action("safe_error_recovery"),
             },
             languages=LANGUAGES,
             current_language=lambda: self._ui_language,
