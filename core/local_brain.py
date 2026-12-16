@@ -15,7 +15,7 @@ import re
 import shutil
 import socket
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 
@@ -63,6 +63,55 @@ def _recent_records(name: str, limit: int = 8) -> list[str]:
         except json.JSONDecodeError:
             continue
     return [row for row in rows if row]
+
+
+def _search_records(name: str, query: str, limit: int = 8) -> list[str]:
+    """Search local JSONL records without a model or network."""
+    needle = _clean(query)
+    if not needle:
+        return _recent_records(name, limit)
+    path = _records(name)
+    if not path.exists():
+        return []
+    matches: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            value = str(json.loads(line).get("text", ""))
+        except json.JSONDecodeError:
+            continue
+        if needle in _clean(value):
+            matches.append(value)
+    return matches[-limit:]
+
+
+def _workspace_files(pattern: str, limit: int = 20) -> list[Path]:
+    """Return a bounded, read-only search in the configured project folder."""
+    root = Path(os.environ.get("JARVIS_WORKSPACE", Path.cwd())).expanduser()
+    if not root.exists() or not root.is_dir():
+        return []
+    wanted = _clean(pattern).replace(" ", "*")
+    results: list[Path] = []
+    try:
+        for path in root.rglob("*"):
+            if len(results) >= limit:
+                break
+            if path.is_file() and (wanted in _clean(path.name) or path.match(pattern)):
+                results.append(path)
+    except OSError:
+        return results
+    return results
+
+
+def _reminder_text(raw: str) -> tuple[str, str] | None:
+    """Parse simple local reminders such as 'yarın 09:00 toplantı'."""
+    match = re.match(r"^(?:hatırlat|hatırlatıcı)\s+(?:(yarın)\s+)?(\d{1,2})(?::(\d{2}))?\s+(.+)$", raw, re.I)
+    if not match:
+        return None
+    tomorrow, hour, minute, message = match.groups()
+    when = datetime.now().replace(hour=int(hour), minute=int(minute or 0), second=0, microsecond=0)
+    if tomorrow or when <= datetime.now():
+        when += timedelta(days=1)
+    return when.isoformat(timespec="minutes"), message.strip()
 
 
 def _status() -> str:
@@ -126,7 +175,8 @@ def respond(text: str) -> LocalReply:
     if any(x in q for x in ("ne yapabiliyorsun", "yardım", "help", "komutlar")):
         return LocalReply(
             "Temel yerel JARVIS komutları: durum, tarih-saat, hesapla, plan yap, "
-            "not al/hatırla, notlarımı göster, görev ekle ve görevlerimi göster. "
+            "not al/hatırla, not ara, görev ekle/tamamla, görevlerimi göster, "
+            "hatırlatıcı kur ve dosya ara. "
             "Bunlar API anahtarı olmadan çalışır. İnternet, Gmail, canlı ses veya "
             "genel sohbet gibi dış bağlantılar ise ayrıca izin ya da yerel model ister."
         )
@@ -153,6 +203,15 @@ def respond(text: str) -> LocalReply:
             return LocalReply("Kaydetmem için not metnini de yazmalısın.")
         _append_record("notes.jsonl", note)
         return LocalReply(f"Notu yerel hafızaya kaydettim: {note}")
+    reminder = _reminder_text(raw)
+    if reminder:
+        when, message = reminder
+        _append_record("reminders.jsonl", f"{when} | {message}")
+        return LocalReply(f"Hatırlatıcıyı yerel olarak kaydettim: {when} — {message}")
+    if q.startswith(("not ara ", "hafızada ara ", "geçmişte ara ")):
+        query = re.sub(r"^(not ara|hafızada ara|geçmişte ara)\s*:?[ ]*", "", raw, flags=re.I).strip()
+        matches = _search_records("notes.jsonl", query)
+        return LocalReply("Eşleşen yerel notlar:\n" + ("\n".join(f"- {item}" for item in matches) if matches else "Eşleşme bulunamadı."))
     if any(x in q for x in ("notlarımı göster", "notlarım", "hafızanı göster", "hafızam")):
         notes = _recent_records("notes.jsonl")
         return LocalReply("Yerel notların:\n" + ("\n".join(f"- {item}" for item in notes) if notes else "Henüz kayıtlı not yok."))
@@ -162,9 +221,24 @@ def respond(text: str) -> LocalReply:
             return LocalReply("Eklemem için görev metnini de yazmalısın.")
         _append_record("tasks.jsonl", task)
         return LocalReply(f"Görevi yerel görev listesine kaydettim: {task}")
+    if q.startswith(("görevi tamamla ", "görev tamamlandı ")):
+        task = re.sub(r"^(görevi tamamla|görev tamamlandı)\s*:?[ ]*", "", raw, flags=re.I).strip()
+        if not task:
+            return LocalReply("Tamamlanan görevin adını da yazmalısın.")
+        _append_record("completed_tasks.jsonl", task)
+        return LocalReply(f"Görevi tamamlandı olarak yerel kayda aldım: {task}")
     if any(x in q for x in ("görevlerimi göster", "görev listesi", "yapılacaklar")):
         tasks = _recent_records("tasks.jsonl")
         return LocalReply("Yerel görevlerin:\n" + ("\n".join(f"- {item}" for item in tasks) if tasks else "Henüz kayıtlı görev yok."))
+    if q.startswith(("hatırlatıcılar", "hatırlatmalar", "hatırlatıcı listesi")):
+        reminders = _recent_records("reminders.jsonl", 20)
+        return LocalReply("Yerel hatırlatıcılar:\n" + ("\n".join(f"- {item}" for item in reminders) if reminders else "Henüz hatırlatıcı yok."))
+    if q.startswith(("dosya ara ", "dosyayı bul ", "klasörde ara ")):
+        pattern = re.sub(r"^(dosya ara|dosyayı bul|klasörde ara)\s*:?[ ]*", "", raw, flags=re.I).strip()
+        if not pattern:
+            return LocalReply("Aramam için dosya adını veya uzantısını yazmalısın.")
+        found = _workspace_files(pattern)
+        return LocalReply("Bulunan dosyalar:\n" + ("\n".join(f"- {item}" for item in found) if found else "Eşleşen dosya bulunamadı."))
     if any(x in q for x in ("hafızanı", "hatırlıyor musun", "konuşmaları")):
         return LocalReply("Konuşma ve yerel not/görev kayıtları cihazdaki hafıza klasöründe tutulur.")
 
