@@ -57,11 +57,21 @@ def _latest_user(turns: list[dict]) -> str:
 def ask(system: str, turns: list[dict], decls: list[dict] | None = None) -> dict[str, Any]:
     """Return the same vendor-neutral shape as the cloud brain."""
     user = _latest_user(turns)
+    memory_context = _memory_context()
+    enriched_system = f"{system}\n\nKALICI HAFIZA:\n{memory_context}" if memory_context else system
     if available():
-        result = _ollama(system, turns, decls)
+        result = _ollama(enriched_system, turns, decls)
         if result is not None:
             return result
-    return {"text": _deterministic_reply(user, system), "calls": []}
+    return {"text": _deterministic_reply(user, enriched_system), "calls": []}
+
+
+def _memory_context() -> str:
+    try:
+        from memory.memory_manager import format_memory_for_prompt, load_memory
+        return format_memory_for_prompt(load_memory())[:6000]
+    except Exception:
+        return ""
 
 
 def status() -> dict[str, Any]:
@@ -93,7 +103,13 @@ def _ollama(system: str, turns: list[dict], decls: list[dict] | None) -> dict[st
         raw = raw.removeprefix("```json").removesuffix("```").strip()
         value = json.loads(raw)
         if isinstance(value, dict) and isinstance(value.get("calls"), list):
-            return {"text": str(value.get("text") or ""), "calls": value["calls"]}
+            calls = []
+            for index, call in enumerate(value["calls"]):
+                if not isinstance(call, dict) or not call.get("name"):
+                    continue
+                args = call.get("args") or call.get("arguments") or {}
+                calls.append({"id": call.get("id") or f"local_{index}", "name": str(call["name"]), "args": args, "sig": ""})
+            return {"text": str(value.get("text") or ""), "calls": calls}
         return {"text": raw, "calls": []}
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError, UnicodeError):
         return None
@@ -120,7 +136,24 @@ def _deterministic_reply(user: str, system: str) -> str:
         return "YouTube görevi yerel üretim moduna planlandı: senaryo, storyboard, kota gerektirmeyen MP4, önizleme ve kullanıcı onaylı yükleme."
     if any(word in text for word in ("hafıza", "hatırla", "hatirla", "kaydet")):
         return "İstek kalıcı hafızaya alınmak üzere planlandı; kayıt ve görev checkpointleri yerel diskte tutulur."
+    if any(word in text for word in ("planla", "plan", "otomasyon", "kur", "oluştur", "olustur")):
+        steps = _plan_steps(user)
+        return "Yerel görev planı hazırlandı:\n" + "\n".join(f"{i}. {step}" for i, step in enumerate(steps, 1))
     return (
         "Yerel JARVIS beyni isteği aldı ve görev planına dönüştürdü. "
         "Dış API olmadan dosya, hafıza, görev, planlama ve yerel medya işlemlerini sürdürebilirim."
     )
+
+
+def _plan_steps(user: str) -> list[str]:
+    """Offline fallback plan: explicit, inspectable and never claims completion."""
+    text = user.casefold()
+    steps = ["İsteği ve gerekli izinleri doğrula", "Görevi küçük checkpoint adımlarına böl"]
+    if "youtube" in text or "video" in text:
+        steps += ["Senaryo ve storyboard hazırla", "Yerel kota gerektirmeyen MP4 oluştur", "Önizleme için kaydet"]
+    elif "müşteri" in text or "freelance" in text:
+        steps += ["Müşteri isteğini taslakla", "Helal ve risk kontrolü yap", "Kullanıcı onayına gönder"]
+    else:
+        steps += ["Gerekli yerel araçları seç", "İşlemi yürüt ve sonucu doğrula"]
+    steps += ["Hata olursa güvenli alternatif dene", "Tamamlanan adımları hafızaya kaydet"]
+    return steps
