@@ -3548,7 +3548,7 @@ class JarvisLive:
     #  Session memory 
 
     async def _save_session_summary(self) -> None:
-        """Summarise the current session in 1-2 sentences and save to long_term.json."""
+        """Save a session summary, with a deterministic fallback when API is absent."""
         log = self._session_log
         if len(log) < 3:  # need at least one exchange to be worth saving
             return
@@ -3561,7 +3561,7 @@ class JarvisLive:
             if isinstance(lang_entry, dict)
             else str(lang_entry)
         ).strip()
-        lang = lang or "English"
+        lang = lang or "Turkish"
 
         convo = "\n".join(log[-40:])  # cap at last 40 turns to stay within token budget
         prompt = (
@@ -3582,7 +3582,22 @@ class JarvisLive:
             if summary:
                 save_session_summary(summary, lang)
         except Exception as e:
-            print(f"[Memory] ⚠️ Session summary failed: {e}")
+            # Closing must never lose the session only because Gemini/API is
+            # unavailable. A deterministic local summary is less elegant than
+            # an LLM summary but it is truthful and durable.
+            user_lines = [line[6:].strip() for line in log if line.startswith("User:")]
+            assistant_lines = [line[7:].strip() for line in log if line.startswith("JARVIS:")]
+            topics = "; ".join(item[:120] for item in user_lines[-3:])
+            local_summary = (
+                f"Bugünkü yerel oturum kaydedildi. Kullanıcı {len(user_lines)} komut verdi"
+                + (f"; son konular: {topics}." if topics else ".")
+                + f" JARVIS {len(assistant_lines)} yanıt üretti."
+            )
+            try:
+                save_session_summary(local_summary, lang)
+                print(f"[Memory] API'siz yerel oturum özeti kaydedildi: {e}")
+            except Exception as save_exc:
+                print(f"[Memory] ⚠️ Session summary fallback failed: {save_exc}")
 
     #  System monitor 
 
@@ -4394,7 +4409,26 @@ class JarvisLive:
             print(f"[Dashboard] Disabled: {e}")
             self._dashboard = None
 
+        # No cloud credential is a valid local configuration, not a startup
+        # error. Keep the event loop alive so typed local commands, dashboard
+        # controls and shutdown persistence continue to work without retries.
+        try:
+            from memory.config_manager import get_gemini_key
+
+            if not get_gemini_key() and self._resolve_engine_caps() is None:
+                self._engine_caps = None
+                self.ui.set_state("READY")
+                self.ui.write_log("SYS: API'siz yerel mod aktif — Gemini bağlantısı atlandı.")
+                while not self._shutdown_requested:
+                    await asyncio.sleep(0.5)
+                # Fall through to the common bounded shutdown cleanup below.
+                self._shutdown_requested = True
+        except Exception as local_mode_exc:
+            print(f"[JARVIS] Local-only mode check failed: {local_mode_exc}")
+
         while True:
+            if self._shutdown_requested:
+                break
             # Provider selection can fail before the resume state is loaded.
             # Keep the reconnect handler safe for those early startup errors.
             _resumed_with = False
@@ -4905,8 +4939,8 @@ class JarvisLive:
                     self._conn_backoff = 3
             finally:
                 self.session = None
-                # Only save if there was a real conversation (≥3 turns)
-                if len(self._session_log) >= 3:
+                # Save every non-empty session, including local API-free turns.
+                if self._session_log:
                     if self._shutdown_requested:
                         # Shutdown is the end of this session: await the save
                         # before quitting so the task cannot be abandoned.
@@ -5029,6 +5063,32 @@ def main():
 
         def runner():
             ui.wait_for_api_key()
+            # The first visible result is useful even before a model/API is
+            # connected: phone installation and today's durable memory summary.
+            try:
+                from memory.memory_manager import load_memory
+
+                sessions = load_memory().get("sessions", [])
+                today = datetime.now().strftime("%Y-%m-%d")
+                today_rows = [
+                    row for row in sessions
+                    if isinstance(row, dict) and str(row.get("date", "")).startswith(today)
+                ]
+                summary = "\n".join(
+                    f"- {str(row.get('summary') or '').strip()}"
+                    for row in today_rows[-5:]
+                    if str(row.get("summary") or "").strip()
+                )
+                phone_text = (
+                    "Telefon bağlantısı hazır olduğunda JARVIS içindeki Remote Dashboard "
+                    "adresini ve QR kodunu kullan. Telefonda açılan sayfadan 'Ana ekrana ekle' "
+                    "veya 'Uygulamayı yükle' seçeneğini seçebilirsin.\n\n"
+                    "Bugünün yerel hafıza özeti:\n"
+                    + (summary or "Bugün için daha önce kaydedilmiş özet yok.")
+                )
+                ui.show_content("Telefonu Bağla ve Bugünü Özetle", phone_text, key="startup-briefing")
+            except Exception as exc:
+                print(f"[Startup] İlk ekran özeti gösterilemedi: {type(exc).__name__}: {exc}")
             jarvis = JarvisLive(ui)
             try:
                 asyncio.run(jarvis.run())

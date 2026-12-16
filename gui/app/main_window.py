@@ -8455,11 +8455,9 @@ class MainWindow(QMainWindow):
             legacy_chat_path=_UI_CHAT_FILE,
             legacy_history_path=_UI_HISTORY_FILE,
         )
-        self._active_chat = (
-            self._chat_store.start_new_chat()
-            if had_chat_store or had_legacy_chats
-            else self._chat_store.get_active_chat()
-        )
+        # Resume the active chat instead of creating a blank chat on every
+        # launch. The user explicitly asked that tabs and work survive closing.
+        self._active_chat = self._chat_store.get_active_chat()
         self._active_chat_id = str(self._active_chat.get("id") or "")
         self.on_chat_switch = None
         self._chat_switcher_open = False
@@ -9080,6 +9078,48 @@ class MainWindow(QMainWindow):
         if self._custom_chrome_enabled:
             QApplication.instance().installEventFilter(self)
         QTimer.singleShot(0, self._refresh_cursor_assistant)
+        QTimer.singleShot(0, self._restore_ui_state)
+
+    def _persist_ui_state(self) -> None:
+        """Atomically save active tabs/layout pointers; never block shutdown."""
+        state = {}
+        for key, widget_name in (
+            ("work_tab", "_work_tabs"),
+            ("left_tab", "_left_tabs"),
+            ("content_tab", "_content_tabs"),
+            ("bottom_tab", "_bottom_tabs"),
+            ("task_tab", "_task_subtabs"),
+        ):
+            tabs = getattr(self, widget_name, None)
+            if tabs is not None:
+                state[key] = int(tabs.currentIndex())
+        state["active_chat_id"] = str(getattr(self, "_active_chat_id", "") or "")
+        try:
+            _save_config_value("ui_state", state)
+            if hasattr(self, "_chat_store") and state["active_chat_id"]:
+                self._chat_store.set_active(state["active_chat_id"])
+        except Exception as exc:
+            print(f"[UI] Could not save tabs/state: {type(exc).__name__}: {exc}")
+
+    def _restore_ui_state(self) -> None:
+        """Restore only valid indices; corrupted state cannot break startup."""
+        try:
+            state = _read_full_config().get("ui_state", {})
+            if not isinstance(state, dict):
+                return
+            for key, widget_name in (
+                ("work_tab", "_work_tabs"),
+                ("left_tab", "_left_tabs"),
+                ("content_tab", "_content_tabs"),
+                ("bottom_tab", "_bottom_tabs"),
+                ("task_tab", "_task_subtabs"),
+            ):
+                tabs = getattr(self, widget_name, None)
+                index = state.get(key)
+                if tabs is not None and isinstance(index, int) and 0 <= index < tabs.count():
+                    tabs.setCurrentIndex(index)
+        except Exception as exc:
+            self._log_sig.emit(f"[UI] Sekme durumu geri yüklenemedi: {exc}")
 
     @staticmethod
     def _detect_ui_language() -> str:
@@ -19699,6 +19739,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 # The user explicitly chose a full shutdown. Do not route this
                 # close through tray hiding, even though background mode is enabled.
                 self._assistant_shutdown_active = True
+        try:
+            self._persist_ui_state()
+        except Exception as exc:
+            # Persistence must never prevent the window from closing.
+            print(f"[UI] Auto-save skipped during close: {type(exc).__name__}: {exc}")
         if self._lecture_recorder is not None:
             try:
                 path = self._lecture_recorder.stop()
