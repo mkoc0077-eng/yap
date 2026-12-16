@@ -110,6 +110,14 @@ Sensor availability depends on the host hardware, drivers and operating system. 
 
 JARVIS provides optional remote workflows, including a paired-device Remote Dashboard and a Telegram Remote plugin. They use different connection models and have separate configuration and security requirements. Review [Remote access security](#remote-access-security) before enabling them.
 
+### API olmadan yerel temel mod
+
+Gemini veya başka bir model anahtarı yokken JARVIS tamamen kullanılamaz hale
+gelmez. Yerel deterministic brain; Türkçe durum, yardım, tarih-saat, temel plan
+taslağı ve hafıza yönlendirmesini ağ bağlantısı olmadan cevaplar. Genel sohbet,
+doğal ses, Gmail ve dış servis işlemleri için Gemini, yerel Ollama/LM Studio veya
+ilgili OAuth bağlantısı gerekir; yerel beyin bunları olmuş gibi göstermez.
+
 ## Architecture
 
 JARVIS uses a layered architecture. The desktop UI presents state and collects input; the runtime coordinates sessions; AI engines handle conversation; registries expose approved tools; and core services manage persistence, permissions and execution.

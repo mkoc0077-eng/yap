@@ -1394,6 +1394,29 @@ class JarvisLive:
             )
             return
 
+        # The local deterministic brain keeps essential Turkish interaction
+        # alive when neither Gemini nor a local model server is configured. It
+        # answers only the intents it can prove locally; other requests remain
+        # queued for the selected model instead of being fabricated as done.
+        if self.session is None and self._engine_caps is None:
+            try:
+                from memory.config_manager import get_gemini_key
+
+                if not get_gemini_key():
+                    from core.local_brain import respond as _local_respond
+
+                    local_reply = _local_respond(user_text)
+                    self._session_log.append(f"User: {user_text}")
+                    self._session_log.append(f"JARVIS: {local_reply.text}")
+                    self.ui.write_chat_log(f"JARVIS: {local_reply.text}")
+                    self.ui.show_content("JARVIS — Yerel Beyin", local_reply.text)
+                    return
+            except Exception as local_exc:
+                print(
+                    f"[JARVIS] Local brain unavailable: "
+                    f"{type(local_exc).__name__}: {local_exc}"
+                )
+
         # A selected chat can change before the old Live TaskGroup has fully
         # unwound. Never send a new message to that previous session. Keep it
         # associated with the selected chat and flush it after that chat connects.
