@@ -1,0 +1,232 @@
+"""Approval-gated YouTube production workflow for JARVIS.
+
+JARVIS can plan a channel episode, draft the script and metadata, and upload a
+user-provided/rendered MP4 through the user's own YouTube OAuth account. Upload
+is always parked behind core.confirm; no video is published without a human
+pressing CONFIRM on the PC or phone.
+"""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from plugins._google_core import build_settings, explain, get_service
+
+_NS = "youtube_automation"
+_SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
+
+PLUGIN = {
+    "level": "advanced",
+    "label": "YouTube Automation",
+    "summary": "Plans, drafts and uploads YouTube videos only after human approval.",
+    "setup": [
+        "Configure a Google OAuth Desktop client and enable the YouTube Data API v3.",
+        "Enter the OAuth client ID and secret in plugin settings, then authorize your own channel.",
+        "Ask JARVIS to create a YouTube project with a topic and language.",
+        "Review the generated script, title, description and video path.",
+        "Say 'upload this video' only after reviewing it; JARVIS will still show a confirmation card.",
+    ],
+    "name": _NS,
+    "description": (
+        "YouTube channel assistant. Creates an episode project, script, title, description, "
+        "tags and upload checklist. It can upload an existing rendered MP4 to the user's own "
+        "YouTube channel only after an explicit PC or phone confirmation. It does not use "
+        "copyrighted material, fake engagement, misleading claims or automatic publishing."
+    ),
+    "brief": "Create and approval-upload a YouTube episode for the user's channel.",
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "action": {"type": "STRING", "description": "authorize | channel | create_project | generate_package | list | status | upload"},
+            "project_id": {"type": "STRING", "description": "YouTube project ID."},
+            "topic": {"type": "STRING", "description": "Episode subject."},
+            "language": {"type": "STRING", "description": "Video language, default Turkish."},
+            "video_path": {"type": "STRING", "description": "Local rendered MP4 path to upload."},
+            "title": {"type": "STRING", "description": "Optional video title."},
+            "privacy": {"type": "STRING", "description": "private, unlisted or public; default private."},
+        },
+        "required": [],
+    },
+}
+
+PLUGIN_SETTINGS = build_settings(_NS, "YouTube Automation", _SCOPES)
+
+
+def _state_file() -> Path:
+    try:
+        from core.runtime_paths import PATHS
+        return PATHS.memory_dir / "youtube_automation_state.json"
+    except Exception:
+        return Path(__file__).resolve().parent.parent / "memory" / "youtube_automation_state.json"
+
+
+def _load() -> dict[str, Any]:
+    try:
+        data = json.loads(_state_file().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"projects": []}
+    except Exception:
+        return {"projects": []}
+
+
+def _save(data: dict[str, Any]) -> None:
+    path = _state_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _new_id() -> str:
+    return "yt_" + uuid.uuid4().hex[:8]
+
+
+def _find(data: dict, project_id: str) -> dict | None:
+    return next((p for p in data.get("projects", []) if p.get("id") == project_id), None)
+
+
+def _clean_topic(topic: str) -> str:
+    return " ".join(str(topic or "").split())[:500]
+
+
+def _blocked(topic: str) -> list[str]:
+    terms = {"kumar", "bahis", "casino", "faiz", "dolandırıcılık", "sahte yorum", "korsan", "porn", "uyuşturucu"}
+    text = topic.casefold()
+    return sorted(t for t in terms if re.search(rf"\b{re.escape(t)}\b", text))
+
+
+def _package(project: dict) -> dict:
+    topic = project["topic"]
+    language = project.get("language") or "Türkçe"
+    title = project.get("title") or f"{topic[:70]} | JARVIS Araştırması"
+    script = (
+        f"# {title}\n\n"
+        f"## Açılış\n\nBugün {topic} konusunu açık, kaynaklı ve anlaşılır biçimde ele alıyoruz.\n\n"
+        "## Ana bölüm\n\n"
+        "Bu bölümde konuya dair doğrulanabilir bilgiler, pratik örnekler ve izleyicinin dikkat etmesi gereken noktalar anlatılır. "
+        "Kaynak gösterilmeyen iddialar kesin gerçek gibi sunulmaz.\n\n"
+        "## Kapanış\n\nİçerik faydalı olduysa görüşünü yazabilirsin. Bir sonraki videoda görüşmek üzere.\n\n"
+        f"Dil: {language}\n"
+        "Üretim notu: Bu metin taslaktır; yayınlamadan önce kullanıcı kontrolü gerekir."
+    )
+    description = (
+        f"Bu videoda {topic} konusunu inceliyoruz.\n\n"
+        "İçerik bilgilendirme amaçlıdır. Kaynaklar ve açıklamalar yayın öncesi kontrol edilmelidir.\n\n"
+        "#JARVIS #bilgi #otomasyon"
+    )
+    return {"title": title[:100], "description": description[:5000], "tags": ["JARVIS", "bilgi", "otomasyon"], "script": script}
+
+
+def _show(player, project: dict) -> None:
+    if player is None:
+        return
+    try:
+        p = project.get("package") or {}
+        player.show_content(
+            "YouTube önizleme — " + project.get("id", ""),
+            f"Başlık: {p.get('title', '')}\n\n{p.get('script', '')}\n\nDurum: {project.get('status', '')}",
+        )
+    except Exception:
+        pass
+
+
+def _upload(project: dict) -> str:
+    path = Path(str(project.get("video_path") or ""))
+    if not path.is_file():
+        return "Video dosyası bulunamadı; yükleme yapılmadı."
+    if path.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm"}:
+        return "Desteklenmeyen video formatı; yükleme yapılmadı."
+    try:
+        from googleapiclient.http import MediaFileUpload
+        service = get_service(_NS, "youtube", "v3", _SCOPES)
+        package = project.get("package") or {}
+        privacy = project.get("privacy") or "private"
+        if privacy not in {"private", "unlisted", "public"}:
+            privacy = "private"
+        body = {"snippet": {"title": package.get("title", "JARVIS video")[:100], "description": package.get("description", "")[:5000], "tags": package.get("tags", [])}, "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
+        result = service.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), chunksize=8 * 1024 * 1024, resumable=True)).execute()
+        project["status"] = "uploaded"
+        project["youtube_id"] = result.get("id", "")
+        project["uploaded_at"] = datetime.now().isoformat(timespec="seconds")
+        data = _load()
+        saved = _find(data, project["id"])
+        if saved:
+            saved.update(project)
+            _save(data)
+        return f"YouTube yüklemesi tamamlandı. Video ID: {project.get('youtube_id') or result.get('id', '')}"
+    except Exception as exc:
+        return explain(exc, _NS, _SCOPES, "YouTube")
+
+
+def run(parameters: dict, player=None, session_memory=None) -> str:
+    p = parameters or {}
+    action = str(p.get("action") or "status").strip().lower()
+    data = _load()
+
+    if action == "authorize":
+        from plugins._google_core import reconnect
+        return "Google yetkilendirme başlatıldı; tarayıcıdaki kendi kanal hesabını seç." if reconnect(_NS, _SCOPES) else "Google yetkilendirme zaten çalışıyor."
+
+    if action == "channel":
+        try:
+            service = get_service(_NS, "youtube", "v3", _SCOPES)
+            row = service.channels().list(part="snippet,statistics", mine=True).execute().get("items", [])
+            if not row:
+                return "Bu Google hesabında YouTube kanalı bulunamadı."
+            item = row[0]
+            return f"Kanal: {item.get('snippet', {}).get('title', '')}; aboneler: {item.get('statistics', {}).get('subscriberCount', '?')}"
+        except Exception as exc:
+            return explain(exc, _NS, _SCOPES, "YouTube")
+
+    if action == "create_project":
+        topic = _clean_topic(p.get("topic", ""))
+        if not topic:
+            return "YouTube konusu gerekli."
+        blocked = _blocked(topic)
+        if blocked:
+            return "Bu konu otomatik YouTube projesi olarak oluşturulmadı: " + ", ".join(blocked)
+        project = {"id": _new_id(), "topic": topic, "language": str(p.get("language") or "Türkçe"), "title": str(p.get("title") or ""), "privacy": "private", "status": "project_created", "created_at": datetime.now().isoformat(timespec="seconds")}
+        data.setdefault("projects", []).append(project)
+        _save(data)
+        return f"YouTube projesi oluşturuldu: {project['id']}. Şimdi generate_package ile senaryo ve metadata hazırlayabilirim."
+
+    project = _find(data, str(p.get("project_id") or ""))
+    if action in {"generate_package", "upload", "status"} and not project:
+        return "project_id gerekli; önce create_project ve list kullan."
+
+    if action == "generate_package":
+        project["package"] = _package(project)
+        project["status"] = "awaiting_preview"
+        if p.get("video_path"):
+            project["video_path"] = str(p["video_path"])
+        _save(data)
+        _show(player, project)
+        return f"Video senaryosu, başlık, açıklama ve etiketler hazırlandı. Önizleme gösterildi. Proje: {project['id']}. Yükleme henüz yapılmadı."
+
+    if action == "status":
+        return f"YouTube projesi {project['id']}: durum={project.get('status')}, konu={project.get('topic')}, video={project.get('video_path') or 'henüz eklenmedi'}."
+
+    if action == "list":
+        return "\n".join(f"{x['id']} — {x.get('status')} — {x.get('topic')}" for x in data.get("projects", [])[-30:]) or "YouTube projesi yok."
+
+    if action == "upload":
+        if p.get("video_path"):
+            project["video_path"] = str(p["video_path"])
+        if not project.get("package"):
+            return "Önce generate_package çalıştırıp videoyu ve metadata'yı gözden geçir."
+        if not project.get("video_path"):
+            return "Yüklenecek MP4 yolu gerekli. Video dosyasını hazırlayıp video_path ver."
+        video_file = Path(str(project["video_path"]))
+        if not video_file.is_file():
+            return "Video dosyası bulunamadı; yükleme onayı istenmedi ve hiçbir işlem yapılmadı."
+        from core import confirm
+        detail = f"{project['package'].get('title', '')}\nDosya: {project['video_path']}\nGizlilik: {project.get('privacy', 'private')}"
+        return confirm.request(key=f"youtube_upload:{project['id']}", title="YouTube videosunu yükle", detail=detail[:1000], run=lambda: _upload(project))
+
+    return "Geçersiz işlem. authorize, channel, create_project, generate_package, list, status veya upload kullan."
