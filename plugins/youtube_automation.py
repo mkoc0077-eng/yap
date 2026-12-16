@@ -57,6 +57,10 @@ PLUGIN = {
             "narration_path": {"type": "STRING", "description": "Optional generated WAV narration path."},
             "music_path": {"type": "STRING", "description": "Optional generated music path."},
             "output_path": {"type": "STRING", "description": "Final assembled MP4 path."},
+            "unit_id": {"type": "STRING", "description": "Optional scene/unit ID for checkpoint updates."},
+            "unit_output": {"type": "STRING", "description": "Generated output path for a completed scene/unit."},
+            "provider": {"type": "STRING", "description": "AI provider/model label used for the scene."},
+            "error": {"type": "STRING", "description": "Provider error to checkpoint when a scene fails."},
         },
         "required": [],
     },
@@ -216,7 +220,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return f"YouTube projesi oluşturuldu: {project['id']}. Şimdi generate_package ile senaryo ve metadata hazırlayabilirim."
 
     project = _find(data, str(p.get("project_id") or ""))
-    if action in {"generate_package", "upload", "status"} and not project:
+    if action in {"generate_package", "upload", "status", "media_started", "media_done", "media_error", "quota_status"} and not project:
         return "project_id gerekli; önce create_project ve list kullan."
 
     if action == "generate_package":
@@ -232,11 +236,49 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if not project.get("package"):
             project["package"] = _package(project)
         project["storyboard"] = _storyboard(project)
+        from core.media_quota import ensure_units
+        ensure_units(project, [shot["id"] for shot in project["storyboard"]])
         project["status"] = "awaiting_media"
         _save(data)
         return "Storyboard ve AI üretim promptları hazırlandı: " + ", ".join(
             f"{shot['id']}={shot['duration']}s" for shot in project["storyboard"]
         ) + ". Her klip aynı görsel kimlik ve renk diliyle üretilmeli."
+
+    if action == "media_started":
+        unit_id = str(p.get("unit_id") or "")
+        if not unit_id:
+            return "media_started için unit_id gerekli."
+        from core.media_quota import mark_started
+        mark_started(project, unit_id, str(p.get("provider") or ""))
+        _save(data)
+        return f"{unit_id} üretimi checkpoint edildi."
+
+    if action == "media_done":
+        unit_id = str(p.get("unit_id") or "")
+        output = str(p.get("unit_output") or "")
+        if not unit_id or not output:
+            return "media_done için unit_id ve unit_output gerekli."
+        from core.media_quota import mark_done
+        mark_done(project, unit_id, output, str(p.get("provider") or ""))
+        _save(data)
+        return f"{unit_id} tamamlandı; kota nedeniyle tekrar üretilmeyecek."
+
+    if action == "media_error":
+        unit_id = str(p.get("unit_id") or "")
+        if not unit_id:
+            return "media_error için unit_id gerekli."
+        from core.media_quota import mark_error
+        unit = mark_error(project, unit_id, p.get("error") or "bilinmeyen medya üretim hatası")
+        _save(data)
+        if unit.get("status") == "waiting_quota":
+            return f"{unit_id} kota nedeniyle beklemeye alındı; hazır sahneler korunuyor."
+        return f"{unit_id} üretimi başarısız oldu; tamamlanan sahneler korunuyor."
+
+    if action == "quota_status":
+        from core.media_quota import can_retry, resumable_units
+        remaining = resumable_units(project)
+        waiting = project.get("status") == "waiting_quota"
+        return f"Kota durumu: {'beklemede' if waiting else 'normal'}. Eksik medya birimi: {len(remaining)}. Yeniden deneme: {'mümkün' if can_retry(project) else 'bekleniyor'}. Kota sınırsız yapılmadı; hazır sahneler korunuyor."
 
     if action == "render":
         clip_paths = p.get("clip_paths") or []
@@ -263,7 +305,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     if action == "status":
         storyboard_count = len(project.get("storyboard") or [])
-        return f"YouTube projesi {project['id']}: durum={project.get('status')}, konu={project.get('topic')}, storyboard={storyboard_count} sahne, video={project.get('video_path') or 'henüz eklenmedi'}."
+        done_count = sum(1 for unit in project.get("media_units") or [] if unit.get("status") == "done")
+        return f"YouTube projesi {project['id']}: durum={project.get('status')}, konu={project.get('topic')}, storyboard={storyboard_count} sahne, tamamlanan medya={done_count}, video={project.get('video_path') or 'henüz eklenmedi'}."
 
     if action == "list":
         return "\n".join(f"{x['id']} — {x.get('status')} — {x.get('topic')}" for x in data.get("projects", [])[-30:]) or "YouTube projesi yok."
@@ -282,4 +325,4 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         detail = f"{project['package'].get('title', '')}\nDosya: {project['video_path']}\nGizlilik: {project.get('privacy', 'private')}"
         return confirm.request(key=f"youtube_upload:{project['id']}", title="YouTube videosunu yükle", detail=detail[:1000], run=lambda: _upload(project))
 
-    return "Geçersiz işlem. authorize, channel, create_project, generate_package, list, status veya upload kullan."
+    return "Geçersiz işlem. authorize, channel, create_project, generate_package, storyboard, media_started, media_done, media_error, quota_status, render, list, status veya upload kullan."
