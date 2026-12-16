@@ -46,7 +46,7 @@ PLUGIN = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "description": "authorize | channel | create_project | generate_package | storyboard | render | list | status | upload"},
+            "action": {"type": "STRING", "description": "authorize | channel | create_project | generate_package | storyboard | local_render | render | list | status | upload"},
             "project_id": {"type": "STRING", "description": "YouTube project ID."},
             "topic": {"type": "STRING", "description": "Episode subject."},
             "language": {"type": "STRING", "description": "Video language, default Turkish."},
@@ -220,7 +220,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return f"YouTube projesi oluşturuldu: {project['id']}. Şimdi generate_package ile senaryo ve metadata hazırlayabilirim."
 
     project = _find(data, str(p.get("project_id") or ""))
-    if action in {"generate_package", "upload", "status", "media_started", "media_done", "media_error", "quota_status"} and not project:
+    if action in {"generate_package", "upload", "status", "media_started", "media_done", "media_error", "quota_status", "local_render", "render"} and not project:
         return "project_id gerekli; önce create_project ve list kullan."
 
     if action == "generate_package":
@@ -279,6 +279,24 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         remaining = resumable_units(project)
         waiting = project.get("status") == "waiting_quota"
         return f"Kota durumu: {'beklemede' if waiting else 'normal'}. Eksik medya birimi: {len(remaining)}. Yeniden deneme: {'mümkün' if can_retry(project) else 'bekleniyor'}. Kota sınırsız yapılmadı; hazır sahneler korunuyor."
+
+    if action == "local_render":
+        output_path = str(p.get("output_path") or "").strip()
+        if not output_path:
+            return "local_render için output_path ile .mp4 yolu gerekli."
+        if not project.get("storyboard"):
+            project["storyboard"] = _storyboard(project)
+        try:
+            from plugins._youtube_media import local_storyboard_video
+            facts = local_storyboard_video(project["topic"], project["storyboard"], output_path)
+        except Exception as exc:
+            return f"Yerel video üretilemedi: {type(exc).__name__}: {exc}"
+        project["video_path"] = facts["path"]
+        project["production_mode"] = "local_no_quota"
+        project["status"] = "awaiting_preview"
+        project["media_facts"] = {"format": facts.get("format", {}), "streams": facts.get("streams", [])}
+        _save(data)
+        return f"Kota gerektirmeyen yerel MP4 oluşturuldu: {facts['path']}. Önizleme ve onaydan önce yükleme yapılmaz."
 
     if action == "render":
         clip_paths = p.get("clip_paths") or []

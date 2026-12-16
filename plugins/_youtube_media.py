@@ -84,3 +84,45 @@ def assemble_video(
 
     facts = ffprobe(destination)
     return {"path": str(destination), "format": facts.get("format", {}), "streams": facts.get("streams", [])}
+
+
+def local_storyboard_video(topic: str, storyboard: list[dict], output: str) -> dict:
+    """Create a quota-free, deterministic explainer video using local FFmpeg.
+
+    This is the guaranteed fallback when no cloud video provider is available:
+    animated title cards, scene labels and readable text are rendered locally.
+    It never calls an AI API and therefore consumes no provider quota.
+    """
+    if not storyboard:
+        raise ValueError("storyboard is required")
+    destination = Path(output).expanduser().resolve()
+    if destination.suffix.lower() != ".mp4":
+        raise ValueError("output must be an .mp4 file")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    palette = ["#102a43", "#243b53", "#334e68", "#486581", "#627d98", "#829ab1"]
+    with tempfile.TemporaryDirectory(prefix="jarvis-local-yt-") as tmp:
+        clips: list[str] = []
+        for index, shot in enumerate(storyboard):
+            clip = Path(tmp) / f"shot-{index:02d}.mp4"
+            text = Path(tmp) / f"shot-{index:02d}.txt"
+            label = str(shot.get("purpose") or f"Sahne {index + 1}").upper()
+            text.write_text(f"{topic}\n\n{label}\n\nJARVIS yerel üretim", encoding="utf-8")
+            duration = max(1, int(shot.get("duration") or 8))
+            font = _font_path()
+            draw = f"drawtext=fontfile={font}:textfile={text}:fontcolor=white:fontsize=42:line_spacing=14:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,{duration})'"
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c={palette[index % len(palette)]}:s=1280x720:r=30:d={duration}", "-vf", draw, "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)],
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=True,
+            )
+            clips.append(str(clip))
+        return assemble_video(clips, str(destination))
+
+
+def _font_path() -> str:
+    for candidate in ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+        if Path(candidate).is_file():
+            return candidate
+    return "sans"
