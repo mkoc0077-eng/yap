@@ -1,6 +1,7 @@
 """Opt-in local transcript storage; recall excerpts may be sent to the active AI provider."""
 
 from __future__ import annotations
+import atexit
 import json, queue, re, threading, time, unicodedata
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -79,6 +80,24 @@ def flush(timeout: float = 3.0) -> bool:
     while _queue.unfinished_tasks and time.monotonic() < deadline:
         time.sleep(0.02)
     return _queue.unfinished_tasks == 0
+
+
+def _flush_at_exit() -> None:
+    """Best-effort final barrier for normal interpreter shutdown.
+
+    The writer is deliberately a daemon so a broken audio/provider worker can
+    never keep JARVIS alive forever. Python does not wait for daemon threads,
+    so this hook protects ordinary window exits in addition to Main's explicit
+    graceful-shutdown flush.
+    """
+    try:
+        flush(timeout=3.0)
+    except Exception:
+        # Shutdown hooks must never turn a successful exit into a traceback.
+        pass
+
+
+atexit.register(_flush_at_exit)
 
 
 def record(user: str = "", assistant: str = "", when: datetime | None = None) -> None:
@@ -240,6 +259,28 @@ def _format(day: date, row: dict) -> str:
     if row.get("assistant"):
         parts.append("JARVIS: " + _clip(row["assistant"]))
     return f"{day} {row.get('time','')} — " + " / ".join(parts)
+
+
+def recent(limit: int = 50) -> list[dict]:
+    """Return recent durable exchanges for the PC/phone dashboard.
+
+    This is intentionally a small, already-redacted view. The dashboard uses
+    it only to restore the visible conversation after a browser or app restart;
+    full search remains behind the assistant's normal memory tools.
+    """
+    rows: list[dict] = []
+    try:
+        count = max(1, min(100, int(limit)))
+    except (TypeError, ValueError):
+        count = 50
+    for day in _days():
+        for row in _read(DIR / f"{day}.jsonl"):
+            stamp = f"{day.isoformat()}T{row.get('time', '00:00')}:00"
+            if row.get("user"):
+                rows.append({"type": "log", "speaker": "user", "text": row["user"], "ts": stamp + ":u"})
+            if row.get("assistant"):
+                rows.append({"type": "log", "speaker": "jarvis", "text": row["assistant"], "ts": stamp + ":a"})
+    return rows[-count:]
 
 
 def _cut(text: str) -> str:

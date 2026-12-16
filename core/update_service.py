@@ -20,8 +20,8 @@ from packaging.version import InvalidVersion, Version
 from core.runtime_paths import PATHS
 from core.version import APP_RELEASE_VERSION, RELEASE_CHANNEL
 
-GITHUB_REPOSITORY = "https://github.com/RustamovAkrom/JARVIS"
-LATEST_RELEASE_API = "https://api.github.com/repos/RustamovAkrom/JARVIS/releases/latest"
+GITHUB_REPOSITORY = "https://github.com/mkoc0077-eng/yap"
+LATEST_RELEASE_API = "https://api.github.com/repos/mkoc0077-eng/yap/releases/latest"
 _STABLE_TAG = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 

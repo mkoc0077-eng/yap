@@ -31,6 +31,21 @@ def test_dashboard_has_installable_mobile_shell():
     manifest = (ROOT / "dashboard/static/manifest.webmanifest").read_text(encoding="utf-8")
     worker = (ROOT / "dashboard/static/sw.js").read_text(encoding="utf-8")
     assert "/manifest.webmanifest" in html
+    assert "beforeinstallprompt" in html
+    assert "/api/history?limit=50" in html
     assert "serviceWorker.register('/sw.js')" in html
     assert '"display": "standalone"' in manifest
+    assert '"/icons/icon-192.png"' in manifest
+    assert (ROOT / "dashboard/static/icons/icon-192.png").is_file()
+    assert (ROOT / "dashboard/static/icons/icon-512.png").is_file()
     assert "addEventListener('fetch'" in worker
+
+
+def test_dashboard_remote_approval_requires_authenticated_https_flow():
+    html = (ROOT / "dashboard/static/app.html").read_text(encoding="utf-8")
+    server = (ROOT / "dashboard/server.py").read_text(encoding="utf-8")
+    confirm = (ROOT / "core/confirm.py").read_text(encoding="utf-8")
+    assert "/api/confirmation" in html
+    assert "/api/confirmation/resolve" in html
+    assert "HTTPS is required for remote approval" in server
+    assert "pending_snapshot" in confirm

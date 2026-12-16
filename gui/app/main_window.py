@@ -8455,9 +8455,13 @@ class MainWindow(QMainWindow):
             legacy_chat_path=_UI_CHAT_FILE,
             legacy_history_path=_UI_HISTORY_FILE,
         )
+        # Restore the last selected chat instead of creating a blank tab on
+        # every launch. Existing tabs and their independent contexts remain
+        # available in the user profile; only legacy one-file histories need a
+        # fresh migrated tab.
         self._active_chat = (
             self._chat_store.start_new_chat()
-            if had_chat_store or had_legacy_chats
+            if had_legacy_chats and not had_chat_store
             else self._chat_store.get_active_chat()
         )
         self._active_chat_id = str(self._active_chat.get("id") or "")
@@ -19741,6 +19745,18 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         restore_console = getattr(self, "_console_restore_callback", None)
         if callable(restore_console):
             restore_console()
+
+        # Persist the complete active tab one last time before Qt tears down
+        # the window. Normal turns are saved incrementally, but this final
+        # snapshot also preserves the selected tab and any state changed just
+        # before a shutdown/crash recovery cycle.
+        try:
+            active_chat_id = str(getattr(self, "_active_chat_id", "") or "")
+            active_chat = self._chat_store.get_chat(active_chat_id)
+            if active_chat is not None:
+                self._chat_store.save_chat(active_chat, activate=True)
+        except Exception as exc:
+            self._append_activity(f"ERR: Could not persist active chat on exit: {exc}")
 
         super().closeEvent(event)
 

@@ -1029,10 +1029,19 @@ class DashboardServer:
                     "background_color": "#07090f",
                     "theme_color": "#07090f",
                     "orientation": "any",
-                    "icons": [],
+                    "icons": [
+                        {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                        {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                    ],
                 },
                 media_type="application/manifest+json",
             )
+
+        @app.get("/icons/{filename}")
+        async def app_icon(filename: str):
+            if filename not in {"icon-192.png", "icon-512.png"}:
+                return JSONResponse({"error": "Not found"}, status_code=404)
+            return FileResponse(str(STATIC_DIR / "icons" / filename), media_type="image/png")
 
         @app.get("/sw.js")
         async def service_worker():
@@ -1215,6 +1224,65 @@ class DashboardServer:
                 if self._wake_callback:
                     self._wake_callback()
             return JSONResponse({"ok": True})
+
+        @app.get("/api/history")
+        async def history(req: Request, limit: int = 50):
+            """Restore durable, redacted conversation lines after app restart."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                from memory.conversations import recent
+
+                items = recent(limit)
+            except Exception as exc:
+                print(f"[Dashboard] history restore failed: {type(exc).__name__}: {exc}")
+                items = []
+            return JSONResponse({"items": items})
+
+        @app.get("/api/confirmation")
+        async def confirmation(req: Request):
+            """Read the single pending desktop approval from the paired phone."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            # Approval details can authorize a real computer action. Do not
+            # expose or accept them over an unencrypted LAN connection.
+            if not self._ssl_enabled():
+                return JSONResponse(
+                    {"pending": None, "error": "HTTPS is required for remote approval"},
+                    status_code=426,
+                )
+            try:
+                from core import confirm
+
+                return JSONResponse({"pending": confirm.pending_snapshot()})
+            except Exception as exc:
+                return JSONResponse({"pending": None, "error": str(exc)}, status_code=500)
+
+        @app.post("/api/confirmation/resolve")
+        async def resolve_confirmation(req: Request):
+            """Resolve the currently pending approval from the paired phone."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not self._ssl_enabled():
+                return JSONResponse(
+                    {"ok": False, "error": "HTTPS is required for remote approval"},
+                    status_code=426,
+                )
+            try:
+                body = await req.json()
+                key = str(body.get("key") or "").strip()
+                accepted = bool(body.get("accepted"))
+                if not key:
+                    return JSONResponse({"ok": False, "error": "approval key required"}, status_code=400)
+                from core import confirm
+
+                pending = confirm.pending_snapshot()
+                if not pending or pending.get("key") != key:
+                    return JSONResponse({"ok": False, "error": "approval expired or replaced"}, status_code=409)
+                confirm.resolve(accepted, key=key)
+                return JSONResponse({"ok": True, "accepted": accepted})
+            except Exception as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
         @app.post("/api/wake")
         async def wake_ep(req: Request):

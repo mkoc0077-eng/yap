@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 $Source = Split-Path -Parent $MyInvocation.MyCommand.Path
 $InstallRoot = Join-Path $env:LOCALAPPDATA "JARVIS-App"
+$ProfileRoot = Join-Path $env:LOCALAPPDATA "JARVIS"
 $Desktop = [Environment]::GetFolderPath("Desktop")
 $ShortcutPath = Join-Path $Desktop "JARVIS.lnk"
 
@@ -13,6 +14,21 @@ Get-ChildItem -LiteralPath $Source -Force | Where-Object {
     -not ($excluded -contains $name) -and -not ($name -like "*.pyc")
 } | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $InstallRoot -Recurse -Force
+}
+
+# Migrate data from a DEBUG=true source checkout only when the installed
+# profile does not already contain that data. Never overwrite newer profile
+# files: this makes reinstall/update safe while preventing an empty install
+# from appearing to erase the old conversations and memory.
+$profileItems = @("config", "memory", "databases", "tasks", "plugins", "logs")
+foreach ($name in $profileItems) {
+    $oldPath = Join-Path $Source $name
+    $newPath = Join-Path $ProfileRoot $name
+    if ((Test-Path $oldPath) -and -not (Test-Path $newPath)) {
+        New-Item -ItemType Directory -Force -Path $ProfileRoot | Out-Null
+        Copy-Item -LiteralPath $oldPath -Destination $newPath -Recurse -Force
+        Write-Host "Eski profil tasindi: $name" -ForegroundColor Yellow
+    }
 }
 
 # Source mode with DEBUG=false keeps memory, credentials, conversations and logs
@@ -33,16 +49,18 @@ $link.Save()
 Write-Host "Dosyalar kuruldu: $InstallRoot" -ForegroundColor Green
 Write-Host "Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor Green
 
-# Start JARVIS for the current Windows user at every logon. The launcher itself
-# contains the watchdog, so a process crash is restarted while Windows is on.
+# Start the outer watchdog for the current Windows user at every logon. The
+# watchdog supervises the launcher, and the launcher supervises the app.
 $taskName = "JARVIS - Emir - Auto Start"
 $ps = (Get-Command powershell.exe).Source
-$action = New-ScheduledTaskAction -Execute $ps -Argument "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$(Join-Path $InstallRoot 'BASLAT.ps1')`""
+$watchdog = Join-Path $InstallRoot "WATCHDOG.ps1"
+if (-not (Test-Path $watchdog)) { throw "Kurulumdan sonra WATCHDOG.ps1 bulunamadi." }
+$action = New-ScheduledTaskAction -Execute $ps -Argument "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$watchdog`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-Write-Host "Otomatik baslatma gorevi kaydedildi: $taskName" -ForegroundColor Green
-Write-Host "JARVIS Windows acildiginda otomatik baslayacak ve kapanirsa yeniden acilacak." -ForegroundColor Green
+Write-Host "Otomatik baslatma ve iki katmanli watchdog kaydedildi: $taskName" -ForegroundColor Green
+Write-Host "JARVIS kapanirsa launcher, launcher kapanirsa Windows gorevi yeniden baslatacak." -ForegroundColor Green
 Write-Host "Ilk kurulum ve paketler simdi hazirlaniyor..." -ForegroundColor Cyan

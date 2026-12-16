@@ -3529,7 +3529,6 @@ class JarvisLive:
         log = self._session_log
         if len(log) < 3:  # need at least one exchange to be worth saving
             return
-        self._session_log = []  # reset immediately so the next session starts clean
 
         memory = load_memory()
         lang_entry = memory.get("identity", {}).get("language", {})
@@ -3556,10 +3555,19 @@ class JarvisLive:
                 None,
                 30_000,
             )
-            if summary:
-                save_session_summary(summary, lang)
+            if not summary:
+                raise RuntimeError("summary provider returned an empty result")
         except Exception as e:
-            print(f"[Memory] ⚠️ Session summary failed: {e}")
+            # A provider outage must not erase the only durable trace of the
+            # session. Keep a bounded local fallback that remains searchable.
+            summary = " ".join(" ".join(log[-6:]).split())[:280]
+            print(f"[Memory] ⚠️ Session summary failed: {e}; saving local fallback")
+
+        if summary:
+            save_session_summary(summary, lang)
+            # Clear only after the durable write succeeds. If that write fails,
+            # retaining the in-memory log is safer than claiming it was saved.
+            self._session_log = []
 
     #  System monitor 
 
