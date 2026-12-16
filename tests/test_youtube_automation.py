@@ -24,6 +24,12 @@ class YouTubeAutomationTests(unittest.TestCase):
                 self.assertEqual(project["status"], "awaiting_preview")
                 self.assertIn("script", project["package"])
 
+                storyboard = youtube.run({"action": "storyboard", "project_id": project_id})
+                self.assertIn("Storyboard", storyboard)
+                project = youtube._load()["projects"][0]
+                self.assertEqual(len(project["storyboard"]), 6)
+                self.assertEqual(project["storyboard"][0]["duration"], 8)
+
                 result = youtube.run({
                     "action": "upload",
                     "project_id": project_id,

@@ -25,18 +25,20 @@ _SCOPES = [
 PLUGIN = {
     "level": "advanced",
     "label": "YouTube Automation",
-    "summary": "Plans, drafts and uploads YouTube videos only after human approval.",
+    "summary": "Plans, produces, assembles and uploads YouTube videos only after human approval.",
     "setup": [
         "Configure a Google OAuth Desktop client and enable the YouTube Data API v3.",
         "Enter the OAuth client ID and secret in plugin settings, then authorize your own channel.",
         "Ask JARVIS to create a YouTube project with a topic and language.",
-        "Review the generated script, title, description and video path.",
+        "Review the generated script, storyboard, title, description and media manifest.",
+        "Render AI-generated clips, narration and music into a final MP4 with the render action.",
         "Say 'upload this video' only after reviewing it; JARVIS will still show a confirmation card.",
     ],
     "name": _NS,
     "description": (
-        "YouTube channel assistant. Creates an episode project, script, title, description, "
-        "tags and upload checklist. It can upload an existing rendered MP4 to the user's own "
+        "YouTube channel assistant. Creates an episode project, script, storyboard, title, "
+        "description, tags and upload checklist. It can assemble generated clips, narration "
+        "and music into an MP4, then upload it to the user's own "
         "YouTube channel only after an explicit PC or phone confirmation. It does not use "
         "copyrighted material, fake engagement, misleading claims or automatic publishing."
     ),
@@ -44,13 +46,17 @@ PLUGIN = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "description": "authorize | channel | create_project | generate_package | list | status | upload"},
+            "action": {"type": "STRING", "description": "authorize | channel | create_project | generate_package | storyboard | render | list | status | upload"},
             "project_id": {"type": "STRING", "description": "YouTube project ID."},
             "topic": {"type": "STRING", "description": "Episode subject."},
             "language": {"type": "STRING", "description": "Video language, default Turkish."},
             "video_path": {"type": "STRING", "description": "Local rendered MP4 path to upload."},
             "title": {"type": "STRING", "description": "Optional video title."},
             "privacy": {"type": "STRING", "description": "private, unlisted or public; default private."},
+            "clip_paths": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Ordered AI-generated or user-approved video clip paths."},
+            "narration_path": {"type": "STRING", "description": "Optional generated WAV narration path."},
+            "music_path": {"type": "STRING", "description": "Optional generated music path."},
+            "output_path": {"type": "STRING", "description": "Final assembled MP4 path."},
         },
         "required": [],
     },
@@ -121,6 +127,19 @@ def _package(project: dict) -> dict:
         "#JARVIS #bilgi #otomasyon"
     )
     return {"title": title[:100], "description": description[:5000], "tags": ["JARVIS", "bilgi", "otomasyon"], "script": script}
+
+
+def _storyboard(project: dict) -> list[dict]:
+    """Create repeatable prompts that a configured AI media provider can render."""
+    topic = project["topic"]
+    return [
+        {"id": "shot01", "duration": 8, "purpose": "hook", "prompt": f"Cinematic opening for a Turkish YouTube explainer about {topic}; immediate visual movement, clear focal subject, premium documentary lighting, no logos, no readable text."},
+        {"id": "shot02", "duration": 8, "purpose": "context", "prompt": f"Visual explanation of the real-world context behind {topic}; clean editorial composition, purposeful camera push-in, consistent palette, no unsupported claims shown as facts."},
+        {"id": "shot03", "duration": 8, "purpose": "example", "prompt": f"Concrete everyday example illustrating {topic}; natural action, medium shot to close-up, realistic materials, coherent continuity with previous shot."},
+        {"id": "shot04", "duration": 8, "purpose": "process", "prompt": f"Step-by-step visual process related to {topic}; elegant motion graphics mixed with grounded footage, readable empty space reserved for later Turkish captions."},
+        {"id": "shot05", "duration": 8, "purpose": "warning", "prompt": f"Calm, serious visual showing common mistakes and ethical risks related to {topic}; no fearmongering, no illegal instructions, controlled camera movement."},
+        {"id": "shot06", "duration": 8, "purpose": "close", "prompt": f"Hopeful closing image for a Turkish YouTube explainer about {topic}; visually resolves the story, warm light, clean composition, space for a short end card."},
+    ]
 
 
 def _show(player, project: dict) -> None:
@@ -209,8 +228,42 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         _show(player, project)
         return f"Video senaryosu, başlık, açıklama ve etiketler hazırlandı. Önizleme gösterildi. Proje: {project['id']}. Yükleme henüz yapılmadı."
 
+    if action == "storyboard":
+        if not project.get("package"):
+            project["package"] = _package(project)
+        project["storyboard"] = _storyboard(project)
+        project["status"] = "awaiting_media"
+        _save(data)
+        return "Storyboard ve AI üretim promptları hazırlandı: " + ", ".join(
+            f"{shot['id']}={shot['duration']}s" for shot in project["storyboard"]
+        ) + ". Her klip aynı görsel kimlik ve renk diliyle üretilmeli."
+
+    if action == "render":
+        clip_paths = p.get("clip_paths") or []
+        if not isinstance(clip_paths, list) or not clip_paths:
+            return "render için sıralı clip_paths listesi gerekli."
+        output_path = str(p.get("output_path") or "").strip()
+        if not output_path:
+            return "render için output_path ile .mp4 yolu gerekli."
+        try:
+            from plugins._youtube_media import assemble_video
+            facts = assemble_video(
+                clip_paths,
+                output_path,
+                narration=str(p.get("narration_path") or ""),
+                music=str(p.get("music_path") or ""),
+            )
+        except Exception as exc:
+            return f"Video render edilemedi; yükleme hazırlanmadı: {type(exc).__name__}: {exc}"
+        project["video_path"] = facts["path"]
+        project["status"] = "awaiting_preview"
+        project["media_facts"] = {"format": facts.get("format", {}), "streams": facts.get("streams", [])}
+        _save(data)
+        return f"Final MP4 oluşturuldu ve proje içine kaydedildi: {facts['path']}. Önizleme ve onaydan önce yükleme yapılmaz."
+
     if action == "status":
-        return f"YouTube projesi {project['id']}: durum={project.get('status')}, konu={project.get('topic')}, video={project.get('video_path') or 'henüz eklenmedi'}."
+        storyboard_count = len(project.get("storyboard") or [])
+        return f"YouTube projesi {project['id']}: durum={project.get('status')}, konu={project.get('topic')}, storyboard={storyboard_count} sahne, video={project.get('video_path') or 'henüz eklenmedi'}."
 
     if action == "list":
         return "\n".join(f"{x['id']} — {x.get('status')} — {x.get('topic')}" for x in data.get("projects", [])[-30:]) or "YouTube projesi yok."
