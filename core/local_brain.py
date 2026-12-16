@@ -14,11 +14,37 @@ import subprocess
 from typing import Any
 
 
-DEFAULT_MODEL = os.environ.get("JARVIS_LOCAL_MODEL", "qwen2.5:3b")
+MODEL_PRIORITY = (
+    "qwen3:32b",
+    "qwen3:14b",
+    "qwen3:8b",
+    "qwen2.5:14b",
+    "qwen2.5:7b",
+    "llama3.1:8b",
+)
+DEFAULT_MODEL = os.environ.get("JARVIS_LOCAL_MODEL", "qwen3:8b")
 
 
 def available() -> bool:
     return bool(shutil.which("ollama"))
+
+
+def selected_model() -> str:
+    """Use the strongest already-downloaded model without downloading silently."""
+    requested = os.environ.get("JARVIS_LOCAL_MODEL", "").strip()
+    if requested:
+        return requested
+    if not available():
+        return DEFAULT_MODEL
+    try:
+        result = subprocess.run(["ollama", "list"], capture_output=True, text=True, timeout=10, check=True)
+        installed = {line.split()[0] for line in result.stdout.splitlines()[1:] if line.split()}
+        for model in MODEL_PRIORITY:
+            if model in installed or any(name.startswith(model + ":") for name in installed):
+                return model
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return DEFAULT_MODEL
 
 
 def _latest_user(turns: list[dict]) -> str:
@@ -42,9 +68,11 @@ def status() -> dict[str, Any]:
     return {
         "mode": "local",
         "ollama_installed": available(),
-        "model": DEFAULT_MODEL,
+        "model": selected_model(),
         "cloud_api_required": False,
-        "note": "Ollama kurulmamışsa temel planlama ve durum yanıtları yerel kurallarla çalışır.",
+        "recommended_models": list(MODEL_PRIORITY[:3]),
+        "install_command": "ollama pull qwen3:8b",
+        "note": "Ollama kurulmamışsa temel planlama ve durum yanıtları yerel kurallarla çalışır; güçlü beyin için önerilen model kurulmalıdır.",
     }
 
 
@@ -52,7 +80,7 @@ def _ollama(system: str, turns: list[dict], decls: list[dict] | None) -> dict[st
     prompt = _prompt(system, turns, decls)
     try:
         completed = subprocess.run(
-            ["ollama", "run", DEFAULT_MODEL, prompt],
+            ["ollama", "run", selected_model(), prompt],
             capture_output=True,
             text=True,
             timeout=180,
